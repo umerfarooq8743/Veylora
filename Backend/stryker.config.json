@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": { "configFile": "vitest.unit.config.js", "related": false },
+  "mutate": [
+    "src/modules/orders/pricing.js",
+    "src/core/utils/csv.js",
+    "src/core/utils/money.js"
+  ],
+  "reporters": ["clear-text", "html", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "htmlReporter": { "fileName": "reports/mutation/index.html" },
+  "thresholds": { "high": 90, "low": 80, "break": 75 },
+  "concurrency": 4,
+  "timeoutMS": 20000
+}

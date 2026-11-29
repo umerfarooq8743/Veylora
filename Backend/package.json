@@ -1,0 +1,42 @@
+{
+  "name": "veylora-api",
+  "version": "2.0.0",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "migrate:homechef": "node scripts/migrate-homechef.js",
+    "migrate:homechef:apply": "node scripts/migrate-homechef.js --apply",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "node -e \"require('./src/app');console.log('app modules load')\""
+  },
+  "license": "ISC",
+  "description": "Veylora multi-business commerce API (Express, MongoDB)",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.15.0",
+    "multer": "^2.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "mongodb-memory-server": "^11.3.0",
+    "nodemon": "^3.1.10",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20.19"
+  }
+}

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Backend/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      # mongodb-memory-server downloads a MongoDB binary for the in-memory replica set.
+      - run: npm test
+      - run: npm audit --audit-level=high --omit=dev
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vite-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vite-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high --omit=dev
+
+  e2e:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    env:
+      MONGO_URI: mongodb://127.0.0.1:27017/veylora_e2e
+      JWT_SECRET: ci-only-secret-that-is-long-enough-1234567890
+      CORS_ORIGINS: http://127.0.0.1:5173
+      APP_URL: http://127.0.0.1:5173
+      E2E_BROWSER: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: Backend
+      - run: npm ci
+        working-directory: vite-frontend
+      - run: (node server.js &) && npx --yes wait-on http://127.0.0.1:5000/api/ready
+        working-directory: Backend
+      - run: (npx vite --port 5173 --host 127.0.0.1 &) && npx --yes wait-on http://127.0.0.1:5173
+        working-directory: vite-frontend
+      - run: E2E_BASE_URL=http://127.0.0.1:5173 E2E_OUT=e2e-output node e2e/smoke.mjs
+        working-directory: vite-frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: vite-frontend/e2e-output
