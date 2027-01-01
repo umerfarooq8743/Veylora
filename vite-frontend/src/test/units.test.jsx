@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { formatMoney, initials, directionFor, rangePreset, cx, assetUrl, titleCase } from '../utils/format';
+import { formatMoney, initials, directionFor, rangePreset, cx, assetUrl, sentenceCase } from '../utils/format';
 import { CartProvider, useCart } from '../app/providers/CartProvider';
 import { DataTable } from '../components/tables/DataTable';
 import { Field, Input, useForm } from '../components/ui/Field';
@@ -23,7 +23,8 @@ describe('format utilities', () => {
   it('derives initials, title case and class names', () => {
     expect(initials('Ayesha Khan Malik')).toBe('AK');
     expect(initials('')).toBe('?');
-    expect(titleCase('out_for_delivery')).toBe('Out For Delivery');
+    expect(sentenceCase('out_for_delivery')).toBe('Out for delivery');
+    expect(sentenceCase(undefined)).toBe('');
     expect(cx('a', false, null, 'b')).toBe('a b');
   });
 

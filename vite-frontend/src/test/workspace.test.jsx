@@ -102,6 +102,15 @@ describe('charts', () => {
     expect(narrow.at(-1)).toBe('d30');
   });
 
+  it.each([3, 7, 10, 11, 25, 99])('count axis up to %i shows evenly spaced whole numbers', (max) => {
+    const { container } = render(<ColumnChart title="Orders" data={[{ x: 'd1', y: max }]} />);
+    const ticks = [...container.querySelectorAll('svg text.tabular')].map((node) => Number(node.textContent));
+    const gaps = new Set(ticks.slice(1).map((tick, i) => tick - ticks[i]));
+    expect(ticks.every(Number.isInteger)).toBe(true);
+    expect(gaps.size).toBe(1);
+    expect(Math.max(...ticks)).toBeGreaterThanOrEqual(max);
+  });
+
   it('draws a single point and no data without invalid coordinates', () => {
     const { container, rerender } = render(<AreaChart title="Revenue" data={[{ x: 'd1', y: 5 }]} />);
     expect(container.innerHTML).not.toContain('NaN');

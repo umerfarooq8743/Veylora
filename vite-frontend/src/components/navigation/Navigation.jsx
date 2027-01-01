@@ -9,7 +9,7 @@ import { useTheme } from '../../app/providers/ThemeProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
 import { useInterval } from '../../hooks';
 import { useRealtime } from '../../app/providers/RealtimeProvider';
-import { formatRelative } from '../../utils/format';
+import { formatRelative, sentenceCase } from '../../utils/format';
 import { LogoMark } from './Logo';
 import { Avatar, Badge, EmptyState, Menu, MenuItem } from '../ui/Display';
 import { Button } from '../ui/Button';
@@ -87,7 +87,7 @@ export function BusinessSwitcher({ current }) {
           <Avatar name={current?.name} src={current?.logoUrl} size="sm" square />
           <span className="switcher__text">
             <strong>{current?.name || 'Select business'}</strong>
-            <small>{current?.role ? current.role.replace(/_/g, ' ') : 'Workspace'}</small>
+            <small>{current?.role ? sentenceCase(current.role) : 'Workspace'}</small>
           </span>
           <ChevronsUpDown aria-hidden="true" />
         </button>

@@ -463,6 +463,7 @@
 .table th button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: inherit; font: inherit; }
 .table th button svg { width: 12px; height: 12px; }
 .table td { padding: var(--row-pad) var(--space-4); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table tfoot td { border-top: 1px solid var(--border); border-bottom: 0; font-weight: 650; }
 .table tbody tr { transition: background var(--dur-1); }
 .table tbody tr:hover { background: var(--brand-softer); }
 .table tbody tr[data-clickable='true'] { cursor: pointer; }
@@ -477,6 +478,9 @@
 .data-card:last-child { border-bottom: 0; }
 .data-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .data-card__title { font-weight: 600; display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
+/* Buttons move below the name when there is no room for both. */
+.data-card__title--actions { flex-wrap: wrap; }
+.data-card__title--actions > .truncate { flex: 1 1 180px; }
 .data-card__row { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
 .data-card__row span:first-child { color: var(--text-3); }
 

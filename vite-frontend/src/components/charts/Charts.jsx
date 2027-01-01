@@ -14,7 +14,7 @@ function niceTicks(max, count = 4, integer = false) {
   if (max <= 0) return [0, 1];
   const raw = Math.max(max / count, integer ? 1 : 0);
   const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((candidate) => candidate >= raw) || raw;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((candidate) => candidate >= raw && (!integer || Number.isInteger(candidate))) || raw;
   const ticks = [];
   for (let value = 0; value <= max + step * 0.001; value += step) ticks.push(Math.round(value * 100) / 100);
   if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);

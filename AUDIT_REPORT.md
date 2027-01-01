@@ -18,7 +18,7 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Errors | Raw error objects returned | Standard envelope; no stacks or database errors | ✅ Resolved |
 | Validation | Ad hoc | zod everywhere; operator-injection guard | ✅ Strong |
 | Dependencies | Critical and high advisories in both apps | Production: 0 vulnerabilities in both | ✅ Clean |
-| Tests | 6 unit tests | 196 backend + 158 frontend + 14-step E2E + 95.7% mutation score + type checks | ✅ Strong |
+| Tests | 6 unit tests | 196 backend + 166 frontend + 14-step E2E + 95.7% mutation score + type checks | ✅ Strong |
 | UI/UX | Basic pages, desktop-first | Premium design system, light/dark, mobile-first, accessible | ✅ Strong |
 
 **Residual risk:** low for the current scope (COD/cash commerce, single API instance). The open items in §9 are integrations (email, card payments, maps) and scaling infrastructure. They are not defects in the shipped behaviour.
@@ -89,6 +89,10 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Chart labels shrank with the chart (2027-01-01) | Unreadable on phones | Charts are drawn at their real width |
 | Large amounts broke across two lines in the key figures (2027-01-01) | "Rs 9,15 / 0" on the dashboard | Amounts never wrap; the sparkline shrinks instead |
 | Demo orders were all dated today (2027-01-01) | Mongoose drops changes to `createdAt` without an error | The seeder writes the date through the driver |
+| Cancelling an order closed the dialog even when the request failed (2027-01-01) | The typed reason was lost | The dialog and reason stay until the request succeeds |
+| File pickers could not be reached with the keyboard (2027-01-01) | No image upload or import without a mouse | Shared `FileInput` |
+| Order chart axis read 0, 3, 5, 8, 10 (2027-01-02) | Uneven steps from rounding 2.5 | Count axes only use whole-number steps |
+| Buttons cut off business names in lists on phones (2027-01-02) | Similar names looked the same | Buttons move below the name when space is short |
 
 ## 5. Code quality and architecture
 
@@ -101,7 +105,7 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Single sources | Enums shared by models, schemas and services; the web copy is checked against the API by a contract test; labels, payment actions, cart rules, workflow helpers and brand colours each live in one module |
 | Types | `tsc` checks the JavaScript through JSDoc in both packages: 0 errors. In the web app this covers shared logic, not the `.jsx` components |
 | Lint | 0 errors. 29 warnings remain, all advisory React Compiler rules (`refs`, `set-state-in-effect`) and fast-refresh export notices on provider files; reviewed and accepted |
-| Tests | 113 unit + 83 integration (backend), 158 frontend, 14-step E2E, mutation 95.7% |
+| Tests | 113 unit + 83 integration (backend), 166 frontend, 14-step E2E, mutation 95.7% |
 | Data integrity | Atomic conditional updates with compensation (no multi-document transactions required); snapshots on orders; soft deletes for products; immutable audit |
 
 ## 6. UI/UX, accessibility and responsive audit
@@ -160,12 +164,12 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Check | Result |
 |---|---|
 | Backend tests | 196 / 196 passed (113 unit, 83 integration) on Mongoose 9 |
-| Frontend tests | 158 / 158 passed |
+| Frontend tests | 166 / 166 passed |
 | Type checks | 0 errors in both packages |
 | Lint / build | 0 errors, 29 warnings / pass |
 | Mutation testing | 95.7% of 558 mutants (pricing 95.7%, payment rules 100%, CSV 93.5%, money 100%) |
 | E2E (Chrome, production build, separate in-memory database) | 14 / 14 steps, 0 console errors, no overflow at 9 widths |
-| Visual review | Screenshots of storefront, product, cart, checkout, orders, dashboard, board, products, settings and sign-in; desktop and 390 px, light and dark |
+| Visual review | Screenshots of storefront, product, cart, checkout, orders, dashboard, board, products, settings, sign-in, platform admin, reports and invoice; desktop and 390 px, light and dark |
 | `npm audit --omit=dev` | 0 vulnerabilities in both apps |
 
 ### 10.2 2026-11-22
