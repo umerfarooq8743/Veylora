@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { FULFILLMENT_TYPE, INVENTORY_STATE, PAYMENT_METHOD, PAYMENT_STATUS, valuesOf } = require('../core/constants/enums');
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -57,7 +59,7 @@ const orderSchema = new mongoose.Schema(
       code: { type: String, default: null }
     },
     fulfillment: {
-      type: { type: String, enum: ['delivery', 'pickup'], default: 'delivery' },
+      type: { type: String, enum: valuesOf(FULFILLMENT_TYPE), default: 'delivery' },
       address: {
         line1: { type: String, maxlength: 300, default: '' },
         area: { type: String, maxlength: 100, default: '' },
@@ -70,15 +72,15 @@ const orderSchema = new mongoose.Schema(
       deliveredAt: { type: Date, default: null }
     },
     payment: {
-      method: { type: String, enum: ['cod', 'cash', 'card'], default: 'cod' },
-      status: { type: String, enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'], default: 'pending' }
+      method: { type: String, enum: valuesOf(PAYMENT_METHOD), default: 'cod' },
+      status: { type: String, enum: valuesOf(PAYMENT_STATUS), default: 'pending' }
     },
     status: { type: String, required: true, default: 'pending' },
     statusHistory: { type: [statusEventSchema], default: [] },
     notes: { type: String, maxlength: 1000, default: '' },
     internalNotes: { type: String, maxlength: 2000, default: '' },
     cancelReason: { type: String, maxlength: 500, default: '' },
-    inventoryState: { type: String, enum: ['none', 'reserved', 'committed', 'released', 'restored'], default: 'none' },
+    inventoryState: { type: String, enum: valuesOf(INVENTORY_STATE), default: 'none' },
     loyaltyPointsAwarded: { type: Number, default: 0 },
     idempotencyKey: { type: String, maxlength: 80, default: null },
     completedAt: { type: Date, default: null },
@@ -100,4 +102,4 @@ orderSchema.index(
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
 );
 
-module.exports = mongoose.models.Order || mongoose.model('Order', orderSchema);
+module.exports = defineModel('Order', orderSchema);

@@ -7,9 +7,9 @@ import { useTheme } from '../../app/providers/ThemeProvider';
 import { useToast, useConfirm } from '../../app/providers/FeedbackProvider';
 import { useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Field, Input, Segmented, Switch, useForm } from '../../components/ui/Field';
+import { Field, FileInput, Input, Segmented, Switch, useForm } from '../../components/ui/Field';
 import { Alert, Avatar, Badge, Card, EmptyState, PageHeader, Skeleton, Tabs } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { FormDialog } from '../../components/ui/Dialog';
 import { formatDateTime, formatRelative } from '../../utils/format';
 import { AUDIT_ACTION_LABELS } from '../../constants/status';
 
@@ -47,7 +47,7 @@ function ProfileTab() {
           <Avatar name={user.name} src={user.avatarUrl} size="lg" />
           <label className="btn btn--secondary btn--sm">
             Change photo
-            <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => upload(event.target.files?.[0])} />
+            <FileInput accept="image/png,image/jpeg,image/webp" onFile={upload} />
           </label>
         </div>
         <div className="form-grid">
@@ -108,7 +108,7 @@ function AddressesTab() {
           ))}
         </ul>
       )}
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'Add address' : 'Edit address'} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'Add address' : 'Edit address'} onSubmit={save}>
         <div className="form-grid">
           <Field label="Label" error={form.errors.label}><Input {...form.bind('label')} /></Field>
           <Field label="Phone" error={form.errors.phone}><Input type="tel" {...form.bind('phone')} /></Field>
@@ -117,7 +117,7 @@ function AddressesTab() {
           <Field label="City" error={form.errors.city}><Input {...form.bind('city')} /></Field>
           <div className="span-2"><Switch checked={form.values.isDefault} onChange={(value) => form.set('isDefault', value)} label="Use as default address" /></div>
         </div>
-      </Dialog>
+      </FormDialog>
     </Card>
   );
 }

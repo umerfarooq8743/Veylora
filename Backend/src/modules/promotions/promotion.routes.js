@@ -2,6 +2,7 @@ const { Coupon, Promotion, Product } = require('../../models');
 const { tenantCrud } = require('../../core/http/tenantCrud');
 const { errors } = require('../../core/http/errors');
 const { z, trimmed, requiredText, objectId, optionalObjectId, boolish, patchOf } = require('../../core/validation');
+const { COUPON_TYPE, valuesOf } = require('../../core/constants/enums');
 
 const nullableDate = z.union([z.coerce.date(), z.literal(''), z.null()]).optional().transform((value) => value || null);
 
@@ -14,7 +15,7 @@ async function assertProducts(productIds = [], businessId) {
 const couponBase = {
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/, 'Use 3-30 letters, digits, dashes or underscores'),
   description: trimmed(300).default(''),
-  type: z.enum(['percentage', 'fixed']),
+  type: z.enum(valuesOf(COUPON_TYPE)),
   value: z.number().positive().max(100_000_000),
   maxDiscount: z.number().positive().nullable().optional().default(null),
   minimumOrderAmount: z.number().min(0).default(0),

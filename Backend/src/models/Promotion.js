@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 /** Storefront banners and campaigns, optionally linked to a coupon. */
 const promotionSchema = new mongoose.Schema(
@@ -17,4 +18,4 @@ const promotionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.models.Promotion || mongoose.model('Promotion', promotionSchema);
+module.exports = defineModel('Promotion', promotionSchema);

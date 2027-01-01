@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Boxes, History, SlidersHorizontal } from 'lucide-react';
 import { api } from '../../api/client';
 import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
-import { useDebounced, useListParams, useQuery } from '../../hooks';
+import { useListParams, useQuery, useSearchField } from '../../hooks';
 import { Button } from '../../components/ui/Button';
 import { Checkbox, Field, Input, Segmented, Select } from '../../components/ui/Field';
 import { Badge, EmptyState, PageHeader, Tabs } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
 import { formatRelative } from '../../utils/format';
 
@@ -22,9 +22,9 @@ function AdjustDialog({ level, onClose, onDone }) {
   const [threshold, setThreshold] = useState(level.lowStockThreshold ?? '');
   const [reason, setReason] = useState('');
   const [error, setError] = useState(null);
-  const [pending, setPending] = useState(false);
+  // An empty box must never be saved as "zero in stock".
+  const missingCount = mode === 'set' && quantity === '';
   const submit = async () => {
-    setPending(true);
     setError(null);
     try {
       await api.post(`/businesses/${ws.businessId}/inventory/adjust`, {
@@ -40,14 +40,11 @@ function AdjustDialog({ level, onClose, onDone }) {
       onClose();
     } catch (err) {
       setError(err.message);
-    } finally {
-      setPending(false);
     }
   };
-  const preview = mode === 'set' ? Number(quantity || 0) : level.onHand + Number(quantity || 0);
+  const preview = mode === 'set' && !missingCount ? Number(quantity || 0) : level.onHand + Number(quantity || 0);
   return (
-    <Dialog open onClose={onClose} title={`Adjust ${level.product.name}`} description={`${level.branch.name} · ${level.onHand} on hand, ${level.reserved} reserved`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={pending} onClick={submit}>Save</Button></>}>
+    <FormDialog open onClose={onClose} title={`Adjust ${level.product.name}`} description={`${level.branch.name} · ${level.onHand} on hand, ${level.reserved} reserved`} onSubmit={submit} disabled={missingCount}>
       <div className="stack">
         <Segmented label="Adjustment type" value={mode} onChange={setMode} options={[{ value: 'delta', label: 'Add / remove' }, { value: 'set', label: 'Set exact count' }]} />
         <Field label={mode === 'set' ? 'New on-hand quantity' : 'Change (use a negative number to remove)'} error={error}>
@@ -59,7 +56,7 @@ function AdjustDialog({ level, onClose, onDone }) {
         </Field>
         <Field label="Reason"><Input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Delivery received, damaged, recount…" maxLength={300} /></Field>
       </div>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -67,13 +64,8 @@ export function InventoryPage() {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const [params, update] = useListParams(searchParams, setSearchParams, { sort: 'available', tab: 'levels' });
-  const [search, setSearch] = useState(params.q);
+  const [search, setSearch] = useSearchField(params.q, (q) => update({ q }));
   const [adjusting, setAdjusting] = useState(null);
-  const debounced = useDebounced(search, 300);
-  useEffect(() => {
-    if (debounced !== params.q) update({ q: debounced });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
 
   const branchId = params.branchId || ws.branchId || undefined;
   const levels = useQuery((signal) => api.list(`/businesses/${ws.businessId}/inventory`, { page: params.page, limit: params.limit, q: params.q || undefined, sort: params.sort, lowStock: params.lowStock || undefined, branchId }, { signal }), [params.page, params.q, params.sort, params.lowStock, branchId, params.tab], { enabled: params.tab === 'levels' });

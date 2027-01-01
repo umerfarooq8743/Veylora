@@ -38,7 +38,7 @@ async function checkLowStock(business, level) {
     const claimed = await InventoryLevel.findOneAndUpdate(
       { _id: level._id, lowStockAlertedAt: null },
       { lowStockAlertedAt: new Date() },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (claimed) {
       bus.emit('inventory.low', { businessId: business._id, levelId: level._id, productId: level.productId, branchId: level.branchId, available, threshold });
@@ -90,9 +90,10 @@ async function adjust(tenant, input, ctx) {
     level = await InventoryLevel.findOneAndUpdate(
       key,
       { $set: { onHand: quantity, ...(lowStockThreshold !== undefined ? { lowStockThreshold } : {}) } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
   } else {
+    /** @type {import('../../types').MongoFilter} */
     const filter = { ...key };
     if (quantity < 0 && !settings.allowNegativeStock) {
       filter.$expr = { $gte: [{ $subtract: ['$onHand', '$reserved'] }, -quantity] };
@@ -100,7 +101,7 @@ async function adjust(tenant, input, ctx) {
     level = await InventoryLevel.findOneAndUpdate(
       filter,
       { $inc: { onHand: quantity }, ...(lowStockThreshold !== undefined ? { $set: { lowStockThreshold } } : {}) },
-      { new: true, upsert: quantity >= 0 || settings.allowNegativeStock, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: quantity >= 0 || settings.allowNegativeStock, setDefaultsOnInsert: true }
     );
     if (!level) throw errors.conflict('Not enough available stock for this adjustment.', 'INSUFFICIENT_STOCK');
   }
@@ -146,7 +147,7 @@ async function reserveForOrder(business, branchId, items, orderId) {
     for (const line of lines) {
       const key = { businessId: business._id, branchId, productId: line.productId };
       const filter = allowNegativeStock ? key : { ...key, $expr: { $gte: [{ $subtract: ['$onHand', '$reserved'] }, line.quantity] } };
-      const level = await InventoryLevel.findOneAndUpdate(filter, { $inc: { reserved: line.quantity } }, { new: true, upsert: allowNegativeStock });
+      const level = await InventoryLevel.findOneAndUpdate(filter, { $inc: { reserved: line.quantity } }, { returnDocument: 'after', upsert: allowNegativeStock });
       if (!level) {
         const product = items.find((item) => String(item.productId) === line.productId);
         throw errors.conflict(`${product?.name || 'An item'} does not have enough stock.`, 'INSUFFICIENT_STOCK', [
@@ -186,7 +187,7 @@ async function applyOrderTransition(business, order, { reservedDelta, onHandDelt
     const level = await InventoryLevel.findOneAndUpdate(
       { businessId: business._id, branchId: order.branchId, productId: line.productId },
       { $inc: { reserved: reservedDelta * line.quantity, onHand: onHandDelta * line.quantity } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!level) continue;
     if (level.reserved < 0) await InventoryLevel.updateOne({ _id: level._id }, { reserved: 0 });

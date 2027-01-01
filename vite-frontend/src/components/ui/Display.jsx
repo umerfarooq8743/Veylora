@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowDownRight, ArrowUpRight, ChevronRight, Inbox, Lock, Minus, RefreshCw } from 'lucide-react';
 import { cx, initials, assetUrl, formatPercent, colorFor } from '../../utils/format';
-import { useClickOutside } from '../../hooks';
+import { moveFocus } from '../../utils/keyboard';
+import { useClickOutside, usePageTitle } from '../../hooks';
 import { Button } from './Button';
 import { Sparkline } from '../charts/Sparkline';
 
@@ -97,7 +98,7 @@ export function ErrorState({ error, onRetry, title = 'Could not load this data' 
   if (error?.status === 403) return <AccessDenied message={error.message} />;
   return (
     <div className="empty" role="alert">
-      <div className="empty__icon" style={{ background: 'var(--danger-soft)', color: 'var(--danger)', borderColor: 'transparent' }}><AlertCircle /></div>
+      <div className="empty__icon empty__icon--danger"><AlertCircle aria-hidden="true" /></div>
       <h3 className="empty__title">{title}</h3>
       <p className="empty__text">{error?.message || 'Please try again.'}</p>
       {onRetry && <Button icon={RefreshCw} onClick={onRetry}>Try again</Button>}
@@ -127,7 +128,9 @@ export function Alert({ tone = 'info', icon: Icon = AlertCircle, title, children
   );
 }
 
-export function PageHeader({ title, description, actions, breadcrumbs }) {
+/** Page title block. A plain-text title is also used for the browser tab. */
+export function PageHeader({ title, badge, description, actions, breadcrumbs }) {
+  usePageTitle(typeof title === 'string' ? title : undefined);
   return (
     <header className="page-header">
       <div style={{ minWidth: 0 }}>
@@ -141,7 +144,7 @@ export function PageHeader({ title, description, actions, breadcrumbs }) {
             ))}
           </nav>
         )}
-        <h1 className="page-header__title">{title}</h1>
+        <div className="page-header__heading"><h1 className="page-header__title">{title}</h1>{badge}</div>
         {description && <p className="page-header__description">{description}</p>}
       </div>
       {actions && <div className="page-header__actions">{actions}</div>}
@@ -149,22 +152,39 @@ export function PageHeader({ title, description, actions, breadcrumbs }) {
   );
 }
 
-/** Dropdown menu. `trigger` receives { open, toggle, props }. */
+const MENU_ITEMS = '[role^="menuitem"], .menu__item input';
+
+/**
+ * Dropdown menu. `trigger` receives { open, toggle, props }. Arrow keys, Home and End move
+ * between items; Escape or choosing an item closes it and returns focus to the trigger.
+ */
 export function Menu({ trigger, children, align = 'right', label }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const menuRef = useRef(null);
   useClickOutside(ref, () => setOpen(false), open);
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector(MENU_ITEMS)?.focus({ preventScroll: true });
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    ref.current?.querySelector('[aria-haspopup="menu"]')?.focus();
+  };
+  const onKeyDown = (event) => {
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      close();
+    } else if (event.key === 'Tab') setOpen(false);
+    else moveFocus(event, [...menuRef.current.querySelectorAll(MENU_ITEMS)]);
+  };
+
   return (
-    <div
-      ref={ref}
-      style={{ position: 'relative' }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') setOpen(false);
-      }}
-    >
+    <div ref={ref} className="menu-anchor" onKeyDown={onKeyDown}>
       {trigger({ open, toggle: () => setOpen((value) => !value), props: { 'aria-haspopup': 'menu', 'aria-expanded': open } })}
       {open && (
-        <div className={`menu menu--${align}`} role="menu" aria-label={label} style={{ top: 'calc(100% + 6px)' }} onClick={() => setOpen(false)}>
+        <div ref={menuRef} className={`menu menu--${align}`} role="menu" aria-label={label} onClick={close}>
           {children}
         </div>
       )}
@@ -189,11 +209,17 @@ export function MenuItem({ icon: Icon, children, onClick, to, danger, checked })
   );
 }
 
+/** Tab list with one tab stop; arrow keys, Home and End switch tabs. */
 export function Tabs({ value, onChange, tabs, label }) {
+  const focusable = tabs.some((tab) => tab.value === value) ? value : tabs[0]?.value;
+  const onKeyDown = (event) => {
+    const target = moveFocus(event, [...event.currentTarget.querySelectorAll('[role="tab"]')], 'horizontal');
+    if (target) target.click();
+  };
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className="tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {tabs.map((tab) => (
-        <button key={tab.value} role="tab" type="button" className="tab" aria-selected={value === tab.value} onClick={() => onChange(tab.value)}>
+        <button key={tab.value} role="tab" type="button" className="tab" aria-selected={value === tab.value} tabIndex={tab.value === focusable ? 0 : -1} onClick={() => onChange(tab.value)}>
           {tab.icon && <tab.icon size={15} aria-hidden="true" />}
           {tab.label}
           {tab.count !== undefined && <span className="badge">{tab.count}</span>}
@@ -211,11 +237,13 @@ export function Pagination({ meta, onPage }) {
   return (
     <nav className="pagination" aria-label="Pagination">
       <span className="tabular">{from}–{to} of {total}</span>
-      <div className="pagination__controls">
-        <Button size="sm" onClick={() => onPage(page - 1)} disabled={page <= 1}>Previous</Button>
-        <span className="tabular">Page {page} of {totalPages}</span>
-        <Button size="sm" onClick={() => onPage(page + 1)} disabled={page >= totalPages}>Next</Button>
-      </div>
+      {totalPages > 1 && (
+        <div className="pagination__controls">
+          <Button size="sm" onClick={() => onPage(page - 1)} disabled={page <= 1}>Previous</Button>
+          <span className="tabular">Page {page} of {totalPages}</span>
+          <Button size="sm" onClick={() => onPage(page + 1)} disabled={page >= totalPages}>Next</Button>
+        </div>
+      )}
     </nav>
   );
 }

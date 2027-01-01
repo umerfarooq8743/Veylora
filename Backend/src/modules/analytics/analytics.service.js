@@ -11,9 +11,9 @@ const REVENUE_EXCLUDED = ['cancelled'];
 function resolveRange({ from, to }) {
   const end = to ? new Date(to) : new Date();
   let start = from ? new Date(from) : new Date(end.getTime() - 29 * DAY);
-  if (end - start > 366 * DAY) start = new Date(end.getTime() - 366 * DAY);
+  if (end.getTime() - start.getTime() > 366 * DAY) start = new Date(end.getTime() - 366 * DAY);
   if (start > end) start = new Date(end.getTime() - DAY);
-  const length = end - start;
+  const length = end.getTime() - start.getTime();
   return { from: start, to: end, previous: { from: new Date(start.getTime() - length), to: start } };
 }
 

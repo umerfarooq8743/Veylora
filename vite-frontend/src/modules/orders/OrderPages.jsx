@@ -1,35 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ClipboardList, Phone, Printer, Truck, XCircle, MapPin, Store } from 'lucide-react';
 import { api } from '../../api/client';
 import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useToast, useConfirm } from '../../app/providers/FeedbackProvider';
-import { useDebounced, useListParams, useQuery, useInterval } from '../../hooks';
+import { useListParams, useQuery, useInterval, useSearchField } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Field, Input, Select, Textarea } from '../../components/ui/Field';
+import { Field, Input, metaOptions, Select, Textarea } from '../../components/ui/Field';
 import { Alert, Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, Tabs } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
-import { orderStatusMeta, PAYMENT_METHOD, PAYMENT_STATUS } from '../../constants/status';
+import { orderStatusMeta, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_META } from '../../constants/status';
 import { OrderProgress } from '../../components/feedback/OrderProgress';
+import { OrderStatusBadge } from '../../components/feedback/StatusBadge';
+import { PriceSummary } from '../../components/commerce/Commerce';
 import { formatRelative, toDateInput } from '../../utils/format';
-
-function StatusBadge({ status }) {
-  const { workflow } = useWorkspace();
-  const meta = orderStatusMeta(status, workflow);
-  return <Badge tone={meta.tone} dot>{meta.label}</Badge>;
-}
+import { nextStatus } from '../../utils/workflow';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { FULFILLMENT_TYPE, isTerminalStatus, ORDER_STATUS, PAYMENT_EVENT, PAYMENT_METHOD, PAYMENT_STATUS } from '../../constants/enums';
 
 function useOrderList(defaults = {}) {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const [params, update] = useListParams(searchParams, setSearchParams, { sort: '-createdAt', ...defaults });
-  const [search, setSearch] = useState(params.q);
-  const debounced = useDebounced(search, 300);
-  useEffect(() => {
-    if (debounced !== params.q) update({ q: debounced });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
+  const [search, setSearch] = useSearchField(params.q, (q) => update({ q }));
   const query = {
     page: params.page,
     limit: params.limit,
@@ -51,11 +45,11 @@ function orderColumns(ws) {
   return [
     { key: 'orderNumber', header: 'Order', mobile: 'title', render: (order) => <span><strong>{order.orderNumber}</strong> <span className="subtle">· {order.customer?.name}</span></span> },
     { key: 'createdAt', header: 'Placed', sortable: true, render: (order) => <span className="nowrap" title={ws.dateTime(order.createdAt)}>{formatRelative(order.createdAt)}</span> },
-    { key: 'status', header: 'Status', sortable: true, render: (order) => <StatusBadge status={order.status} /> },
+    { key: 'status', header: 'Status', sortable: true, render: (order) => <OrderStatusBadge status={order.status} workflow={ws.workflow} /> },
     { key: 'items', header: 'Items', hideable: true, render: (order) => <span className="truncate" style={{ maxWidth: 220, display: 'inline-block' }}>{order.items.map((item) => `${item.quantity}× ${item.name}`).join(', ')}</span> },
-    { key: 'fulfillment', header: 'Fulfillment', render: (order) => (order.fulfillment?.type === 'delivery' ? <Badge><Truck />Delivery{order.fulfillment.assignedTo ? ` · ${order.fulfillment.assignedTo.name}` : ''}</Badge> : <Badge><Store />Pickup</Badge>) },
+    { key: 'fulfillment', header: 'Fulfillment', render: (order) => (order.fulfillment?.type === FULFILLMENT_TYPE.DELIVERY ? <Badge><Truck />Delivery{order.fulfillment.assignedTo ? ` · ${order.fulfillment.assignedTo.name}` : ''}</Badge> : <Badge><Store />Pickup</Badge>) },
     { key: 'branch', header: 'Branch', defaultHidden: ws.branches.length <= 1, render: (order) => order.branchId?.name || '—' },
-    { key: 'payment', header: 'Payment', render: (order) => <Badge tone={PAYMENT_STATUS[order.payment.status]?.tone}>{PAYMENT_METHOD[order.payment.method]} · {PAYMENT_STATUS[order.payment.status]?.label}</Badge> },
+    { key: 'payment', header: 'Payment', render: (order) => <Badge tone={PAYMENT_STATUS_META[order.payment.status]?.tone}>{PAYMENT_METHOD_LABEL[order.payment.method]} · {PAYMENT_STATUS_META[order.payment.status]?.label}</Badge> },
     { key: 'pricing.total', header: 'Total', align: 'right', sortable: true, render: (order) => <strong className="tabular">{ws.money(order.pricing.total)}</strong> }
   ];
 }
@@ -69,7 +63,7 @@ export function OrdersPage() {
   useInterval(reload, 30_000);
 
   const statuses = ws.workflow?.statuses || [];
-  const tabs = [{ value: '', label: 'All' }, ...statuses.map((status) => ({ value: status.key, label: status.label, count: counts.data?.[status.key] || 0 }))];
+  const tabs = [{ value: '', label: 'All' }, ...statuses.map((status) => ({ value: status.key, label: status.label, count: counts.data && (counts.data[status.key] || 0) }))];
 
   return (
     <div>
@@ -96,11 +90,11 @@ export function OrdersPage() {
         filters={
           <>
             <Select value={params.fulfillmentType || ''} onChange={(event) => update({ fulfillmentType: event.target.value })} aria-label="Fulfillment" style={{ width: 'auto' }}>
-              <option value="">All fulfillment</option><option value="delivery">Delivery</option><option value="pickup">Pickup</option>
+              <option value="">All fulfillment</option><option value={FULFILLMENT_TYPE.DELIVERY}>Delivery</option><option value={FULFILLMENT_TYPE.PICKUP}>Pickup</option>
             </Select>
             <Select value={params.paymentStatus || ''} onChange={(event) => update({ paymentStatus: event.target.value })} aria-label="Payment status" style={{ width: 'auto' }}>
               <option value="">Any payment</option>
-              {Object.entries(PAYMENT_STATUS).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+              {metaOptions(PAYMENT_STATUS_META)}
             </Select>
             <Input type="date" value={params.from || ''} max={params.to || toDateInput(new Date())} onChange={(event) => update({ from: event.target.value })} aria-label="From date" style={{ width: 'auto' }} />
             <Input type="date" value={params.to || ''} min={params.from} onChange={(event) => update({ to: event.target.value })} aria-label="To date" style={{ width: 'auto' }} />
@@ -124,10 +118,10 @@ export function DeliveriesPage() {
         id="deliveries"
         columns={[
           { key: 'orderNumber', header: 'Order', mobile: 'title', render: (order) => <strong>{order.orderNumber}</strong> },
-          { key: 'status', header: 'Status', render: (order) => <StatusBadge status={order.status} /> },
+          { key: 'status', header: 'Status', render: (order) => <OrderStatusBadge status={order.status} workflow={ws.workflow} /> },
           { key: 'address', header: 'Address', render: (order) => [order.fulfillment?.address?.line1, order.fulfillment?.address?.city].filter(Boolean).join(', ') },
           { key: 'customer', header: 'Customer', render: (order) => <span>{order.customer?.name} <a href={`tel:${order.customer?.phone}`} className="subtle">{order.customer?.phone}</a></span> },
-          { key: 'total', header: 'Collect', align: 'right', render: (order) => (order.payment.status === 'pending' && order.payment.method === 'cod' ? <strong>{ws.money(order.pricing.total)}</strong> : <Badge tone="success">Paid</Badge>) }
+          { key: 'total', header: 'Collect', align: 'right', render: (order) => (order.payment.status === PAYMENT_STATUS.PENDING && order.payment.method === PAYMENT_METHOD.COD ? <strong>{ws.money(order.pricing.total)}</strong> : <Badge tone="success">Paid</Badge>) }
         ]}
         rows={data?.items || []}
         meta={data?.meta}
@@ -156,27 +150,37 @@ function TransitionButtons({ order, onDone }) {
       await api.post(`/businesses/${ws.businessId}/orders/${order._id}/status`, { status, ...extra });
       toast.success(`Order ${orderStatusMeta(status, ws.workflow).label.toLowerCase()}`);
       onDone();
+      return true;
     } catch (error) {
       toast.fromError(error, 'Could not update the order');
+      return false;
     } finally {
       setPending(null);
     }
   };
+  // Stays open with the written reason when the request fails.
+  const cancelOrder = async () => {
+    if (await move(ORDER_STATUS.CANCELLED, { reason })) setCancelOpen(false);
+  };
 
-  const forward = order.allowedTransitions.filter((status) => status !== 'cancelled');
+  // The usual next step comes first, whatever order the workflow lists its transitions in.
+  const suggested = nextStatus(ws.workflow, order);
+  const forward = order.allowedTransitions
+    .filter((status) => status !== ORDER_STATUS.CANCELLED)
+    .sort((a, b) => Number(b === suggested) - Number(a === suggested));
   return (
     <>
       {forward.map((status, index) => (
         <Button key={status} variant={index === 0 ? 'primary' : 'secondary'} iconRight={index === 0 ? ArrowRight : undefined} loading={pending === status}
-          onClick={async () => (status !== 'completed' || (await confirm({ title: 'Mark as completed?', description: order.payment.method === 'cod' ? 'Cash on delivery will be recorded as collected.' : undefined, confirmLabel: 'Complete' }))) && move(status)}>
+          onClick={async () => (status !== ORDER_STATUS.COMPLETED || (await confirm({ title: 'Mark as completed?', description: order.payment.method === PAYMENT_METHOD.COD ? 'Cash on delivery will be recorded as collected.' : undefined, confirmLabel: 'Complete' }))) && move(status)}>
           {orderStatusMeta(status, ws.workflow).label}
         </Button>
       ))}
-      {order.allowedTransitions.includes('cancelled') && <Button variant="ghost" icon={XCircle} onClick={() => setCancelOpen(true)}>Cancel</Button>}
-      <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} title={`Cancel ${order.orderNumber}?`} description="Reserved stock is released and the customer is notified."
-        footer={<><Button onClick={() => setCancelOpen(false)}>Keep order</Button><Button variant="danger" loading={pending === 'cancelled'} onClick={async () => { await move('cancelled', { reason }); setCancelOpen(false); }}>Cancel order</Button></>}>
+      {order.allowedTransitions.includes(ORDER_STATUS.CANCELLED) && <Button variant="ghost" icon={XCircle} onClick={() => setCancelOpen(true)}>Cancel</Button>}
+      <FormDialog open={cancelOpen} onClose={() => setCancelOpen(false)} title={`Cancel ${order.orderNumber}?`} description="Reserved stock is released and the customer is notified."
+        onSubmit={cancelOrder} submitLabel="Cancel order" submitVariant="danger" cancelLabel="Keep order">
         <Field label="Reason" hint="Shared in the order history."><Textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} /></Field>
-      </Dialog>
+      </FormDialog>
     </>
   );
 }
@@ -185,12 +189,12 @@ export function OrderDetailPage() {
   const { orderId } = useParams();
   const ws = useWorkspace();
   const toast = useToast();
-  const { data: order, loading, error, reload, setData } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/orders/${orderId}`, null, { signal }), [orderId]);
+  const { data: order, error, reload, setData } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/orders/${orderId}`, null, { signal }), [orderId], { keepPrevious: false });
   const staff = useQuery((signal) => api.get(`/businesses/${ws.businessId}/orders/delivery-staff`, null, { signal }), [ws.businessId], { enabled: ws.can('delivery.manage') || ws.can('orders.edit') });
   const [notes, setNotes] = useState(null);
 
   if (error) return <ErrorState error={error} onRetry={reload} title={error.status === 404 ? 'Order not found' : undefined} />;
-  if (loading || !order) return <Skeleton height={420} />;
+  if (!order) return <Skeleton height={420} />;
 
   const edit = async (body, message) => {
     try {
@@ -202,7 +206,7 @@ export function OrderDetailPage() {
   };
   const recordPayment = async () => {
     try {
-      await api.post(`/businesses/${ws.businessId}/payments/${order.payment._id}/events`, { type: 'paid' });
+      await api.post(`/businesses/${ws.businessId}/payments/${order.payment._id}/events`, { type: PAYMENT_EVENT.PAID });
       toast.success('Payment recorded');
       reload();
     } catch (err) {
@@ -210,13 +214,14 @@ export function OrderDetailPage() {
     }
   };
   const canEdit = ws.can('orders.edit');
-  const terminal = ['completed', 'cancelled'].includes(order.status);
+  const terminal = isTerminalStatus(order.status);
 
   return (
     <div className="stack">
       <PageHeader
         breadcrumbs={[{ label: 'Orders', to: `${ws.base}/orders` }, { label: order.orderNumber }]}
-        title={<span className="row" style={{ gap: 12 }}>{order.orderNumber} <StatusBadge status={order.status} /></span>}
+        title={order.orderNumber}
+        badge={<OrderStatusBadge status={order.status} workflow={ws.workflow} />}
         description={`Placed ${ws.dateTime(order.createdAt)}${order.branchId?.name ? ` · ${order.branchId.name}` : ''}`}
         actions={<>{!terminal && <TransitionButtons order={order} onDone={reload} />}{ws.can('orders.read') && <Button icon={Printer} to={`${ws.base}/orders/${order._id}/invoice`}>Invoice</Button>}</>}
       />
@@ -241,13 +246,7 @@ export function OrderDetailPage() {
               </table>
             </div>
             <div className="card__body">
-              <dl className="kv" style={{ maxWidth: 360, marginLeft: 'auto' }}>
-                <dt>Subtotal</dt><dd>{ws.money(order.pricing.subtotal)}</dd>
-                {order.pricing.discountTotal > 0 && <><dt>Discount {order.coupon?.code && `(${order.coupon.code})`}</dt><dd>−{ws.money(order.pricing.discountTotal)}</dd></>}
-                {order.pricing.deliveryFee > 0 && <><dt>Delivery</dt><dd>{ws.money(order.pricing.deliveryFee)}</dd></>}
-                {order.pricing.taxTotal > 0 && <><dt>Tax {order.pricing.taxInclusive && '(included)'}</dt><dd>{ws.money(order.pricing.taxTotal)}</dd></>}
-                <dt style={{ fontWeight: 650, color: 'var(--text)' }}>Total</dt><dd style={{ fontWeight: 700 }}>{ws.money(order.pricing.total)}</dd>
-              </dl>
+              <PriceSummary pricing={order.pricing} money={ws.money} coupon={order.coupon} />
             </div>
           </Card>
           <Card title="Activity">
@@ -267,11 +266,11 @@ export function OrderDetailPage() {
               {ws.can('customers.read') && ws.hasModule('customers') && <Link to={`${ws.base}/customers/${order.customerId}`} className="muted" style={{ fontSize: 'var(--text-sm)' }}>View customer profile →</Link>}
             </div>
           </Card>
-          <Card title={order.fulfillment.type === 'delivery' ? 'Delivery' : 'Pickup'}>
+          <Card title={order.fulfillment.type === FULFILLMENT_TYPE.DELIVERY ? 'Delivery' : 'Pickup'}>
             <div className="stack">
-              {order.fulfillment.type === 'delivery' && <p className="row" style={{ gap: 6, alignItems: 'flex-start' }}><MapPin size={16} style={{ marginTop: 3 }} />{[order.fulfillment.address?.line1, order.fulfillment.address?.area, order.fulfillment.address?.city].filter(Boolean).join(', ')}{order.fulfillment.zoneName ? ` (${order.fulfillment.zoneName})` : ''}</p>}
+              {order.fulfillment.type === FULFILLMENT_TYPE.DELIVERY && <p className="row" style={{ gap: 6, alignItems: 'flex-start' }}><MapPin size={16} style={{ marginTop: 3 }} />{[order.fulfillment.address?.line1, order.fulfillment.address?.area, order.fulfillment.address?.city].filter(Boolean).join(', ')}{order.fulfillment.zoneName ? ` (${order.fulfillment.zoneName})` : ''}</p>}
               {order.fulfillment.estimatedReadyAt && <p className="subtle" style={{ fontSize: 'var(--text-sm)' }}>Estimated: {ws.dateTime(order.fulfillment.estimatedReadyAt)}</p>}
-              {order.fulfillment.type === 'delivery' && (ws.can('delivery.manage') || canEdit) && !terminal && (
+              {order.fulfillment.type === FULFILLMENT_TYPE.DELIVERY && (ws.can('delivery.manage') || canEdit) && !terminal && (
                 <Field label="Assigned to" hint={staff.data?.length === 0 ? 'Invite team members with the Delivery Staff role to assign deliveries.' : undefined}>
                   <Select value={order.fulfillment.assignedTo?._id || ''} onChange={(event) => edit({ assignedTo: event.target.value || null }, 'Delivery assignment updated')} placeholder="Unassigned">
                     {(staff.data || []).map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
@@ -283,10 +282,10 @@ export function OrderDetailPage() {
           </Card>
           <Card title="Payment">
             <dl className="kv">
-              <dt>Method</dt><dd>{PAYMENT_METHOD[order.payment.method]}</dd>
-              <dt>Status</dt><dd><Badge tone={PAYMENT_STATUS[order.payment.status]?.tone}>{PAYMENT_STATUS[order.payment.status]?.label}</Badge></dd>
+              <dt>Method</dt><dd>{PAYMENT_METHOD_LABEL[order.payment.method]}</dd>
+              <dt>Status</dt><dd><StatusBadge value={order.payment.status} meta={PAYMENT_STATUS_META} /></dd>
             </dl>
-            {order.payment._id && order.payment.status === 'pending' && ws.can('payments.update') && ws.hasModule('payments') && <Button size="sm" style={{ marginTop: 12 }} onClick={recordPayment}>Record payment received</Button>}
+            {order.payment._id && order.payment.status === PAYMENT_STATUS.PENDING && ws.can('payments.update') && ws.hasModule('payments') && <Button size="sm" style={{ marginTop: 12 }} onClick={recordPayment}>Record payment received</Button>}
           </Card>
           {canEdit && (
             <Card title="Internal notes" subtitle="Visible to your team only.">
@@ -306,9 +305,9 @@ export function OrderDetailPage() {
 export function InvoicePage() {
   const { orderId } = useParams();
   const ws = useWorkspace();
-  const { data, loading, error, reload } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/orders/${orderId}/invoice`, null, { signal }), [orderId]);
+  const { data, error, reload } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/orders/${orderId}/invoice`, null, { signal }), [orderId], { keepPrevious: false });
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading || !data) return <Skeleton height={500} />;
+  if (!data) return <Skeleton height={500} />;
   const { order, business } = data;
   return (
     <div className="stack">
@@ -335,7 +334,7 @@ export function InvoicePage() {
           <strong>Bill to</strong>
           <p>{order.customer.name}</p>
           <p style={{ color: '#555' }}>{order.customer.phone} {order.customer.email}</p>
-          {order.fulfillment.type === 'delivery' && <p style={{ color: '#555' }}>{[order.fulfillment.address?.line1, order.fulfillment.address?.city].filter(Boolean).join(', ')}</p>}
+          {order.fulfillment.type === FULFILLMENT_TYPE.DELIVERY && <p style={{ color: '#555' }}>{[order.fulfillment.address?.line1, order.fulfillment.address?.city].filter(Boolean).join(', ')}</p>}
         </div>
         <table>
           <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Amount</th></tr></thead>
@@ -352,7 +351,7 @@ export function InvoicePage() {
             {order.pricing.deliveryFee > 0 && <tr><td>Delivery</td><td className="num">{ws.money(order.pricing.deliveryFee)}</td></tr>}
             {order.pricing.taxTotal > 0 && <tr><td>{business.taxLabel} {order.pricing.taxRate}%{order.pricing.taxInclusive ? ' (included)' : ''}</td><td className="num">{ws.money(order.pricing.taxTotal)}</td></tr>}
             <tr><td><strong>Total</strong></td><td className="num"><strong>{ws.money(order.pricing.total)}</strong></td></tr>
-            <tr><td>Payment</td><td className="num">{PAYMENT_METHOD[order.payment.method]} · {PAYMENT_STATUS[order.payment.status]?.label}</td></tr>
+            <tr><td>Payment</td><td className="num">{PAYMENT_METHOD_LABEL[order.payment.method]} · {PAYMENT_STATUS_META[order.payment.status]?.label}</td></tr>
           </tbody>
         </table>
         {data.footer && <p style={{ marginTop: 32, fontSize: 12, color: '#555' }}>{data.footer}</p>}

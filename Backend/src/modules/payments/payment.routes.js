@@ -1,8 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const { Payment, Order } = require('../../models');
+const { Payment } = require('../../models');
 const { ok } = require('../../core/http/response');
-const { errors } = require('../../core/http/errors');
 const { validate, z, objectId, pagination, money, trimmed } = require('../../core/validation');
 const { requirePermission, requireModule } = require('../../core/middleware/tenant');
 const { paginate, parseSort } = require('../../core/utils/pagination');
@@ -10,6 +9,8 @@ const { toMinor, fromMinor } = require('../../core/utils/money');
 const { providerStatus } = require('../../integrations/payments');
 const audit = require('../audit/audit.service');
 const bus = require('../../core/events/bus');
+const { PAYMENT_EVENT, PAYMENT_METHOD, PAYMENT_STATUS, REFUNDABLE_PAYMENT_STATUSES, valuesOf } = require('../../core/constants/enums');
+const payments = require('./payment.service');
 
 const router = express.Router({ mergeParams: true });
 router.use(requireModule('payments'));
@@ -19,8 +20,8 @@ router.get(
   requirePermission('payments.read'),
   validate({
     query: pagination.extend({
-      status: z.enum(['pending', 'paid', 'failed', 'refunded', 'partially_refunded']).optional(),
-      method: z.enum(['cod', 'cash', 'card']).optional(),
+      status: z.enum(valuesOf(PAYMENT_STATUS)).optional(),
+      method: z.enum(valuesOf(PAYMENT_METHOD)).optional(),
       from: z.coerce.date().optional(),
       to: z.coerce.date().optional()
     })
@@ -48,9 +49,9 @@ router.get('/summary', requirePermission('payments.read'), validate({ query: z.o
   if (from || to) match.createdAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
   const [byStatus, byMethod] = await Promise.all([
     Payment.aggregate([{ $match: match }, { $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' }, refunded: { $sum: '$refundedAmount' } } }]),
-    Payment.aggregate([{ $match: { ...match, status: { $in: ['paid', 'partially_refunded'] } } }, { $group: { _id: '$method', count: { $sum: 1 }, amount: { $sum: '$amount' } } }])
+    Payment.aggregate([{ $match: { ...match, status: { $in: REFUNDABLE_PAYMENT_STATUSES } } }, { $group: { _id: '$method', count: { $sum: 1 }, amount: { $sum: '$amount' } } }])
   ]);
-  const collected = byStatus.filter((row) => ['paid', 'partially_refunded', 'refunded'].includes(row._id)).reduce((sum, row) => sum + row.amount, 0);
+  const collected = byStatus.filter((row) => [...REFUNDABLE_PAYMENT_STATUSES, PAYMENT_STATUS.REFUNDED].includes(row._id)).reduce((sum, row) => sum + row.amount, 0);
   const refunded = byStatus.reduce((sum, row) => sum + row.refunded, 0);
   return ok(res, {
     currency: req.tenant.business.currency,
@@ -59,7 +60,7 @@ router.get('/summary', requirePermission('payments.read'), validate({ query: z.o
     collected: fromMinor(toMinor(collected)),
     refunded: fromMinor(toMinor(refunded)),
     net: fromMinor(toMinor(collected) - toMinor(refunded)),
-    outstanding: fromMinor(toMinor(byStatus.find((row) => row._id === 'pending')?.amount || 0)),
+    outstanding: fromMinor(toMinor(byStatus.find((row) => row._id === PAYMENT_STATUS.PENDING)?.amount || 0)),
     providers: providerStatus()
   });
 });
@@ -71,40 +72,18 @@ router.post(
   validate({
     params: z.object({ paymentId: objectId }),
     body: z.object({
-      type: z.enum(['paid', 'failed', 'refund', 'note']),
+      type: z.enum([PAYMENT_EVENT.PAID, PAYMENT_EVENT.FAILED, PAYMENT_EVENT.REFUND, PAYMENT_EVENT.NOTE]),
       amount: money.optional(),
       reference: trimmed(120).default(''),
       note: trimmed(300).default('')
     })
   }),
   async (req, res) => {
-    const payment = await Payment.findOne({ _id: req.valid.params.paymentId, businessId: req.tenant.businessId });
-    if (!payment) throw errors.notFound('Payment');
-    const { type, amount, reference, note } = req.valid.body;
-    const before = { status: payment.status, refundedAmount: payment.refundedAmount };
-
-    if (type === 'paid') {
-      if (payment.status !== 'pending' && payment.status !== 'failed') throw errors.conflict('Only pending or failed payments can be marked as paid.');
-      payment.status = 'paid';
-      payment.paidAt = new Date();
-    } else if (type === 'failed') {
-      if (payment.status !== 'pending') throw errors.conflict('Only pending payments can be marked as failed.');
-      payment.status = 'failed';
-    } else if (type === 'refund') {
-      if (!['paid', 'partially_refunded'].includes(payment.status)) throw errors.conflict('Only paid payments can be refunded.');
-      const refundMinor = toMinor(amount ?? payment.amount - payment.refundedAmount);
-      const remainingMinor = toMinor(payment.amount) - toMinor(payment.refundedAmount);
-      if (refundMinor <= 0 || refundMinor > remainingMinor) throw errors.badRequest('Refund amount exceeds the refundable balance.');
-      payment.refundedAmount = fromMinor(toMinor(payment.refundedAmount) + refundMinor);
-      payment.status = toMinor(payment.refundedAmount) >= toMinor(payment.amount) ? 'refunded' : 'partially_refunded';
-    }
-    if (reference) payment.providerReference = reference;
-    payment.events.push({ type, amount: amount ?? (type === 'paid' ? payment.amount : 0), reference, note, by: req.user._id });
-    await payment.save();
-    await Order.updateOne({ _id: payment.orderId, businessId: req.tenant.businessId }, { 'payment.status': payment.status });
+    const { type, amount, reference } = req.valid.body;
+    const { payment, before } = await payments.recordEvent(req.tenant.businessId, req.valid.params.paymentId, { ...req.valid.body, actorId: req.user._id });
 
     await audit.record(audit.contextFromRequest(req), {
-      action: `payment.${type === 'refund' ? 'refunded' : type === 'note' ? 'noted' : type}`,
+      action: `payment.${type === PAYMENT_EVENT.REFUND ? 'refunded' : type === PAYMENT_EVENT.NOTE ? 'noted' : type}`,
       resourceType: 'payment',
       resourceId: payment._id,
       before,

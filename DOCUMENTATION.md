@@ -1,7 +1,7 @@
 # Veylora — Complete Project Documentation
 
 > **One platform. Multiple businesses.**
-> Owner: Veylora engineering · Last updated: 2026-11-22 · Status: feature-complete for COD/cash commerce; see [§17](#17-limitations-and-roadmap) for open items.
+> Owner: Veylora engineering · Last updated: 2027-01-01 · Status: feature-complete for COD/cash commerce; see [§17](#17-limitations-and-roadmap) for open items.
 > Companion document: [AUDIT_REPORT.md](AUDIT_REPORT.md) (security, quality and verification evidence).
 
 ## Contents
@@ -40,9 +40,9 @@ Veylora is a multi-business commerce and management platform rebuilt from the Ho
 
 | Fact | Value |
 |---|---|
-| Stack | React 19 + Vite 8 (web) · Node.js ≥ 20.19, Express 5, Mongoose 8 / MongoDB 7 (API) |
-| Size | ~45 backend source files in 19 domain modules · ~40 frontend source files in 15 feature modules |
-| Quality | 165 backend tests, 28 frontend tests, 14-step real-browser E2E, 95.1% mutation score on money/pricing logic, 0 production dependency vulnerabilities |
+| Stack | React 19 + Vite 8 (web) · Node.js ≥ 20.19, Express 5, Mongoose 9 / MongoDB 7 (API) |
+| Size | 88 backend and 59 frontend source files (tests not counted) |
+| Quality | 196 backend tests, 158 frontend tests, 14-step real-browser E2E, 95.7% mutation score on money, pricing and payment rules, 0 type errors, 0 production dependency vulnerabilities |
 
 ## 2. What is in the project
 
@@ -65,7 +65,7 @@ Veylora is a multi-business commerce and management platform rebuilt from the Ho
 
 | Area | Highlights |
 |---|---|
-| Dashboard | Gradient welcome banner with live task chips and quick actions; KPI tiles with comparison vs previous period and sparklines; setup checklist computed from real data; revenue area chart, orders column chart, customer growth, top products, order status, branch performance, inventory alerts, pending tasks, recent orders, activity; date presets and custom range; branch filter; widgets you can show or hide; CSV export |
+| Dashboard | Welcome panel with live task chips and quick actions; key figures in one strip with comparison vs previous period and sparklines; setup checklist computed from real data; revenue area chart, orders column chart, customer growth, top products, order status, branch performance, inventory alerts, pending tasks, recent orders, activity; date presets and custom range; branch filter; widgets you can show or hide; CSV export |
 | Live board | Kitchen display (`/app/:id/live`): one column per open workflow status, oldest first; tickets show items, notes, fulfilment, total and a live timer (green < 20 min, amber < 40 min, red after); one click moves an order to its next status; new orders appear instantly with an optional chime; full-screen "Kitchen mode"; a Live/Reconnecting indicator with automatic polling fallback |
 | Orders | Status tabs with counts, search (number, customer, phone), filters (fulfillment, payment, dates), auto-refresh every 30 s, CSV export; detail with progress stepper, permitted transitions only, cancellation with reason, delivery assignment, internal notes, payment recording, activity, printable invoice |
 | My deliveries | Delivery staff see only their assigned orders and can move them to out for delivery / completed |
@@ -128,12 +128,13 @@ Never deploy these accounts to production. The first real platform admin is eith
 | Backend | `npm run dev` / `npm start` | Run the API (nodemon / node) |
 | Backend | `npm test` | Unit and integration tests on an in-memory MongoDB replica set |
 | Backend | `npx vitest run --config vitest.unit.config.js` | Fast unit subset (no database) |
-| Backend | `npx stryker run` | Mutation testing (pricing, CSV, money) |
+| Backend | `npm run test:mutation` | Mutation testing (pricing, payment rules, CSV, money) |
+| Backend | `npm run typecheck` | Type-check the JavaScript through JSDoc (`tsc`, no output files) |
 | Backend | `npm run check` | Load every module (smoke check) |
 | Backend | `npm run migrate:homechef` / `:apply` | HomeChef migration (dry run / apply) |
 | Backend | `npm run seed:demo [-- --reset]` | Development demo data |
 | Frontend | `npm run dev` / `build` / `preview` | Dev server / production build / preview |
-| Frontend | `npm test` / `npm run lint` | Component tests / ESLint |
+| Frontend | `npm test` / `npm run lint` / `npm run typecheck` | Component tests / ESLint / type check of shared logic (`api`, `constants`, `hooks`, `utils`) |
 | Frontend | `npm run e2e` | Real-browser E2E (API and web app must be running; `E2E_BASE_URL`, `E2E_BROWSER`) |
 
 ## 4. Architecture
@@ -152,7 +153,9 @@ Browser (React SPA)                    Node API (Express 5)                     
 
 | Folder | Responsibility |
 |---|---|
-| `config/` | `env.js` validates every environment variable with zod at startup (fails fast in production); `database.js` connection lifecycle |
+| `config/` | `loadEnv.js` loads `.env` for the API and the scripts; `env.js` validates every environment variable with zod at startup (fails fast in production); `database.js` connection lifecycle |
+| `core/constants/enums.js` | Every fixed set of values (order, payment, fulfilment, product, membership and other statuses and types); models, schemas and services take their values from here |
+| `types.d.ts` | Shared interfaces used in JSDoc (paging, CRUD options and hooks, filters, charges) |
 | `core/http/` | `AppError` + `errors.*` factories; response envelope; `tenantCrud` generic tenant-scoped CRUD router |
 | `core/middleware/` | `authenticate` (JWT + live session and user check), `tenant` (business context, `requirePermission`, `requireModule`), `security` (request id, access log, operator-injection guard, CSRF header, rate limiters), `errorHandler` |
 | `core/validation/` | zod helpers (`objectId`, `money`, `password`, `phone`, `pagination`, `patchOf`), `validate()` middleware |
@@ -161,7 +164,9 @@ Browser (React SPA)                    Node API (Express 5)                     
 | `core/settings/registry.js` | Settings sections (schema + defaults), `resolveSettings()` |
 | `core/events/bus.js` | In-process event bus (`emit`, `on`, `flush`) |
 | `core/utils/` | Money (minor units), CSV (formula-safe), pagination/sort allowlists, slugs |
-| `models/` | 18 Mongoose models ([§10](#10-data-model)) |
+| `models/` | Mongoose models ([§10](#10-data-model)), registered through `defineModel.js` |
+| `modules/payments/` | `payment.rules.js` (pure rules: which actions a status allows, how much can be refunded) and `payment.service.js` (applies them atomically) |
+| `modules/catalog/stockFlags.js` | One definition of `inStock` for lists, product details and saved items |
 | `modules/` | auth, me, storefront, businesses, branches, team, catalog (products, categories, import), inventory, orders (pricing, checkout, workflow), payments, customers, reviews, promotions, notifications, analytics (+ reports), audit, files, search, platform, realtime (Server-Sent Events) |
 | `integrations/` | `email` (log/disabled), `payments` (manual; Stripe boundary disabled), `storage` (local disk, image signature checks) |
 | `scripts/` | `migrate-homechef.js`, `seedDemo.js` |
@@ -179,11 +184,15 @@ Response envelope: `{ success: true, data, meta? }` or `{ success: false, error:
 | `components/tables/` | `DataTable`: server-driven search/sort/filters/pagination, column visibility, selection and bulk actions, export, skeletons, mobile cards |
 | `components/charts/` | Area, column, bar-list and sparkline charts (single series, chart/table toggle, keyboard inspection) |
 | `components/navigation/` | Logo, user menu, business switcher, notification center, command palette |
-| `components/feedback/` | Order progress stepper |
+| `components/commerce/` | Product card, product dialog and product browser, price summary, quantity stepper, product image: shared by the storefront, cart, checkout and orders |
+| `components/feedback/` | Order progress stepper, `StatusBadge` / `OrderStatusBadge`, `ErrorBoundary` |
+| `constants/` | `enums.js` (the same values as the API; `contract.test.js` fails when the two differ), `status.js` (label and tone for every value), `navigation.js` |
+| `types/models.d.ts` | Interfaces for API records, used in JSDoc |
+| `utils/` | `cart`, `workflow`, `payments`, `brand` (business colours and contrast), `format`, `keyboard`, `navigation` |
 | `layouts/` | `StoreLayout`, `AppShell` → `WorkspaceLayout` / `PlatformLayout` |
 | `modules/` | auth, storefront (+ checkout), account, onboarding, dashboard (+ getting started), orders, products, inventory, customers, sales, team, settings, insights, platform |
-| `hooks/` | `useQuery` (abort + stale protection), `useAction`, `useDebounced`, `useLocalStorage`, `useMediaQuery`, `useHotkey`, `useListParams` (URL-synced lists), `useInterval` |
-| `styles/` | `tokens.css`, `base.css`, `components.css`, `layout.css`, `premium.css` ([§12](#12-ui-theme-and-design-system)) |
+| `hooks/` | `useQuery` (abort + stale protection), `useAction`, `useDebounced`, `useLocalStorage`, `useMediaQuery`, `useHotkey`, `useListParams` (URL-synced lists), `useInterval`, `useSearchField` (search box applied after a pause), `useElementWidth` |
+| `styles/` | `tokens.css`, `base.css`, `components.css`, `layout.css`, `commerce.css` (storefront, cart, checkout), `premium.css` ([§12](#12-ui-theme-and-design-system)) |
 
 Every route is its own chunk. Data access always goes through `api/client.js`; pages never call Axios directly.
 
@@ -205,7 +214,10 @@ These rules are binding for all contributors.
 12. **UI consistency.** Use tokens and shared components; every data view handles loading, empty, error and access-denied states and works from 320 px.
 13. **Accessibility.** Labels on every control, focus-visible states, keyboard access for dialogs, menus and charts, `prefers-reduced-motion` respected, never colour alone.
 14. **Tests with every change.** Unit tests for pure logic, integration tests for API behaviour (including permission and isolation cases); keep the mutation score ≥ 90% for pricing/money.
-15. **Secrets stay out of git.** `.env` files are ignored; production refuses to start without a strong `JWT_SECRET`.
+    Type checks must stay at 0 errors in both packages.
+15. **One source for fixed values.** Use the enums in `constants/enums.js` and the labels in `constants/status.js`; never write a status as a string or a label in a page. Change the API and web enums together.
+16. **Dialogs with a form use `FormDialog`.** It submits with Enter, blocks double submits and shows progress.
+17. **Secrets stay out of git.** `.env` files are ignored; production refuses to start without a strong `JWT_SECRET`.
 
 ## 6. Multi-business tenancy
 
@@ -332,7 +344,7 @@ Duplicates are dropped by the `(userId, dedupeKey)` unique index. Every stored n
 | Area | Control |
 |---|---|
 | Access tokens | HS256 pinned, `iss`/`aud`, 15 min; every request re-checks session and user in the database (logout, revocation and disabling are immediate) |
-| Refresh tokens | 256-bit random, SHA-256 at rest, rotated on every use, reuse revokes the session; httpOnly cookie scoped to `/api/auth`; cookie endpoints require `X-Veylora-Client: web` (CSRF) |
+| Refresh tokens | 256-bit random, SHA-256 at rest, rotated on every use. A replaced token keeps working for 10 seconds, because a page reload can cancel a refresh before the browser stores the new token; presenting it later revokes the session. Rotation is atomic, and retries do not extend the 10 seconds; httpOnly cookie scoped to `/api/auth`; cookie endpoints require `X-Veylora-Client: web` (CSRF) |
 | Passwords | bcrypt cost 12 (legacy hashes upgraded on login); 8+ characters with letters and numbers; lockout after 5 failures for 15 min; change revokes other sessions, reset revokes all |
 | One-time tokens | Reset, verify and invite tokens are random, hashed, expiring and single-use; responses never reveal whether an account exists |
 | Input | zod everywhere; unknown keys stripped; `$`, `.`, `__proto__` keys rejected; regex input escaped; 1 MB JSON limit |
@@ -346,7 +358,7 @@ Duplicates are dropped by the `(userId, dedupeKey)` unique index. Every stored n
 
 ### 12.1 Design principles
 
-Calm, premium and data-first: generous spacing, clear hierarchy, one accent colour doing the work, depth through soft shadows and gradients rather than borders, and every screen designed for phones first (320 px) and scaled up to wide monitors.
+Calm, premium and data-first: generous spacing, clear hierarchy, near-black ink on paper-white surfaces, one brand colour reserved for actions and state, hairlines instead of heavy shadows, and every screen designed for phones first (320 px) and scaled up to wide monitors.
 
 ### 12.2 Brand
 
@@ -357,7 +369,8 @@ Calm, premium and data-first: generous spacing, clear hierarchy, one accent colo
 | Wordmark | "Veylora", Geist 760, tracking −0.035em |
 | Brand colour | `--brand` #5b4cf0 (indigo-violet); businesses can override it in Settings → Appearance |
 | Accent | `--accent` #f0a23b (warm amber) |
-| Signature gradient | `--gradient-brand`: brand → brand mixed with accent (135°) for primary buttons, welcome banner, active states, empty-state icons |
+| Ink panels | `--ink`, `--ink-line`, `--on-ink`, `--on-ink-2`: near-black panels with one soft brand glow, for the dashboard welcome and the sign-in page |
+| Business colours | `useBusinessTheme(appearance)` applies a business's colours, corners and density to the whole page while its workspace or storefront is open. Hover, tint and text shades are derived in `tokens.css`; text on the brand colour switches between white and ink to stay readable (`utils/brand.js`) |
 
 ### 12.3 Tokens (`styles/tokens.css`)
 
@@ -377,19 +390,21 @@ Calm, premium and data-first: generous spacing, clear hierarchy, one accent colo
 
 Light, dark and system modes (`ThemeProvider`); the saved theme is applied before first paint to avoid flashes. Dark mode is a separately tuned palette with deeper surfaces and stronger glows. Business appearance (colours, radius, density) is applied inside that business's workspace and storefront. RTL is applied automatically for Urdu, Arabic, Persian, Hebrew, Pashto and Sindhi locales, or by setting.
 
-### 12.5 Premium layer (`styles/premium.css`)
+### 12.5 Premium layer (`styles/premium.css`, `styles/commerce.css`)
 
-Ambient background (brand and accent radial glows plus a faint dot grid), glassy topbar and sidebar, cards with soft shadows and an inner highlight, gradient primary buttons with glow and lift, gradient welcome banner, tinted KPI icon tiles (brand, amber, teal, rose), per-name gradient avatars and covers, product cards with an image price pill and floating add button, business cards with cover strips, gradient active tabs and chips, uppercase table headers, gradient empty-state icons, toast life bars, and a glass auth preview.
+`premium.css` holds the "ink and paper" finish: solid brand buttons, ink welcome and sign-in panels, key figures as one strip with hairlines, quiet sidebar and tabs, and the live order board. `commerce.css` holds every shopping surface: a photo-led hero, borderless product cards with large images, business cards, cart, checkout and customer orders. Avatars and covers without a picture use muted colours derived from the name, dark enough for white text on every hue (tested).
 
 ### 12.6 Components and patterns
 
 | Component | Behaviour |
 |---|---|
-| Buttons | primary (gradient), secondary, ghost, soft, danger; sizes sm/md/lg; loading state; icon-only with labels |
+| Buttons | primary (solid brand), secondary, ghost, soft, danger; sizes sm/md/lg; loading state; icon-only with labels |
 | Forms | `Field` wires label, hint, error and `aria-describedby`; `useForm` maps server 422 errors to fields |
 | Dialog / Drawer | Focus trap, Escape, scroll lock, focus restore; dialogs become bottom sheets on phones |
+| FormDialog | Dialog that owns its form: Enter submits, a second submit is ignored while the first runs, fields stay open on error |
+| ChoiceCard | Native radio presented as a card (business type, address, payment method) |
 | DataTable | Server-driven; column visibility saved per table; selection and bulk bar; cards under 760 px |
-| Charts | Chart/Table toggle, crosshair tooltip, arrow-key inspection, integer ticks for counts |
+| Charts | Drawn at their real width, so axis text stays readable on phones; Chart/Table toggle, crosshair tooltip, arrow-key inspection, integer ticks for counts |
 | Stepper | Order progress, horizontal on desktop and vertical on phones; shows cancellation point |
 | Feedback | Toasts with life bar, confirm dialogs, skeletons, empty/error/access-denied states |
 | Navigation | Collapsible sidebar with a user card, phone drawer and bottom tab bar, command palette, breadcrumbs; cards shine on hover |
@@ -436,7 +451,7 @@ Error codes: `VALIDATION_ERROR` 422 (with `details[]`), `UNAUTHORIZED` / `TOKEN_
 | POST / PATCH / DELETE | `/me/addresses[/:id]` | Up to 10, one default |
 | POST | `/me/cart/quote` | Server-priced quote, `canCheckout` |
 | POST | `/me/checkout` | Quote body + `paymentMethod, notes, idempotencyKey, fulfillment{phone, address}`; 201, or 200 with `meta.replayed` |
-| GET | `/me/orders`, `/me/orders/:id` | Own orders (detail includes the business workflow) |
+| GET | `/me/orders`, `/me/orders/:id` | Own orders (detail includes the business workflow and `canCancel`) |
 | POST | `/me/orders/:id/cancel` | Only in customer-cancellable statuses |
 | POST | `/me/reviews`, `/me/reports` | Review after a completed order; private report |
 | GET / POST / DELETE | `/me/notifications`, `/me/notifications/read` | List (`unreadCount`), mark read, clear read |
@@ -528,7 +543,7 @@ Serving the API on the same origin keeps the refresh cookie first-party (`SameSi
 
 **Scaling beyond one instance:** move rate limiting to a shared store (Redis), fan live events out through Redis pub/sub (the SSE registry is in-process), the event bus to a durable queue (BullMQ, Redis Streams or SQS), and uploads to object storage (S3/R2 adapter in `integrations/storage`). Proxies must not buffer `/api/me/stream` (the API sends `X-Accel-Buffering: no`; on nginx also set `proxy_buffering off` and a read timeout above 30 s).
 
-**CI:** `.github/workflows/ci.yml` runs backend tests and audit, frontend lint/tests/build/audit, and E2E against MongoDB 7 with Chrome, uploading screenshots.
+**CI:** `.github/workflows/ci.yml` runs backend type check, tests and audit, frontend lint, type check, tests, build and audit, and E2E against MongoDB 7 with Chrome, uploading screenshots.
 
 **Production checklist:**
 - [ ] Strong `JWT_SECRET` in a secret manager
@@ -588,20 +603,20 @@ for (const name of ['users', 'dishes', 'orders', 'feedbacks']) {
 
 | Suite | Location | What it proves |
 |---|---|---|
-| Backend unit (97) | `Backend/tests/unit` | Pricing, coupons, tax, schedules, business hours (overnight, timezone, next opening), CSV, money, env, settings, permissions, workflows, tokens, injection guard, validation, mutation-hardening edge cases |
-| Backend integration (68) | `Backend/tests/integration` | Auth lifecycle and attacks, tenant isolation and IDOR, privilege escalation, ownership, branch scope, settings enforcement, audit immutability, storefront, checkout integrity, coupon and inventory concurrency, workflow, delivery staff, refunds, analytics, reports, reviews, import, uploads, migration, opening-hours enforcement, favorites, live stream (auth required, notification push, staff notified when an order is placed) |
-| Frontend (28) | `vite-frontend/src/test` | Formatting, `ApiError`, cart, DataTable, accessible fields, `useForm`, permission-aware navigation, statuses, live-board helpers (next status, elapsed time), Open/Closed badge |
+| Backend unit (113) | `Backend/tests/unit` | Pricing, coupons, tax, schedules, business hours (overnight, timezone, next opening), CSV, money, env, settings, permissions, workflows, tokens, injection guard, validation, payment and refund rules, mutation-hardening edge cases |
+| Backend integration (83) | `Backend/tests/integration` | Auth lifecycle and attacks, tenant isolation and IDOR, privilege escalation, ownership, branch scope, settings enforcement, audit immutability, storefront, checkout integrity, coupon and inventory concurrency, workflow, delivery staff, refunds, analytics, reports, reviews, import, uploads, migration, opening-hours enforcement, favorites, live stream (auth required, notification push, staff notified when an order is placed), sign-in surviving a cancelled refresh and several tabs, partial updates keeping other fields, simultaneous refunds |
+| Frontend (158) | `vite-frontend/src/test` | Formatting, `ApiError`, cart, DataTable, accessible fields, `useForm`, permission-aware navigation, statuses, live-board helpers (next status, elapsed time), Open/Closed badge, `FormDialog`, menus and tabs by keyboard, cart and reorder rules, business colours and contrast, charts, stock adjustment, and the contract between web and API enums |
 | E2E (14 steps) | `vite-frontend/e2e/smoke.mjs` | Register → onboard → product → mobile checkout → workflow → dashboard revenue → audit → access denied → 9-width overflow check → dark mode, with zero console errors |
-| Mutation | `Backend/stryker.config.json` | 95.1% on `pricing.js`, `csv.js`, `money.js` |
+| Mutation | `Backend/stryker.config.json` | 95.7% on `pricing.js`, `payment.rules.js`, `csv.js`, `money.js` |
 
 Integration tests use `mongodb-memory-server` (local `mongod` reused when installed). Vitest 5 note: use the injected globals; importing `describe`/`expect` from `vitest` in this setup loads a second runner instance.
 
-**Release gate:** all suites green, lint 0 errors, build passes, `npm audit --omit=dev` clean, mutation ≥ 90% on pricing and money.
+**Release gate:** all suites green, type checks and lint at 0 errors, build passes, `npm audit --omit=dev` clean, mutation ≥ 90% on pricing and money.
 
 ## 19. Repository map
 
 ```
-HomeChef-main/
+Veylora/
 ├─ DOCUMENTATION.md          this document
 ├─ AUDIT_REPORT.md           security and quality audit
 ├─ .github/workflows/ci.yml  CI pipeline
@@ -610,10 +625,10 @@ HomeChef-main/
 │  ├─ src/ (config, core, models, modules, integrations, app.js, server.js)
 │  ├─ scripts/ (migrate-homechef.js, seedDemo.js)
 │  ├─ tests/ (unit, integration, setup, helpers.js)
-│  ├─ vitest.config.js, vitest.unit.config.js, stryker.config.json, .env.example
+│  ├─ vitest.config.js, vitest.unit.config.js, stryker.config.json, tsconfig.json, .env.example
 └─ vite-frontend/
-   ├─ index.html, vite.config.js, vitest.config.js, eslint.config.js, .env.example
+   ├─ index.html, vite.config.js, vitest.config.js, eslint.config.js, tsconfig.json, .env.example
    ├─ public/ (favicon.svg, icon-192.png, icon-512.png, apple-touch-icon.png, icon-maskable-512.png, manifest.webmanifest)
    ├─ e2e/smoke.mjs
-   └─ src/ (app, api, components, constants, hooks, layouts, modules, styles, test, utils, main.jsx)
+   └─ src/ (app, api, components, constants, hooks, layouts, modules, styles, test, types, utils, main.jsx)
 ```

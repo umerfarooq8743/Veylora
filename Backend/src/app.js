@@ -1,6 +1,6 @@
 const path = require('path');
 const express = require('express');
-const helmet = require('helmet');
+const { default: helmet } = require('helmet');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { config } = require('./config/env');

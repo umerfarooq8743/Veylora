@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { PLATFORM_ROLE, USER_STATUS, valuesOf } = require('../core/constants/enums');
 
 const addressSchema = new mongoose.Schema(
   {
@@ -20,13 +22,13 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
     // Field name kept as `password` for compatibility with existing HomeChef records (bcrypt hash).
     password: { type: String, required: true, select: false },
-    platformRole: { type: String, enum: ['user', 'super_admin'], default: 'user', index: true },
+    platformRole: { type: String, enum: valuesOf(PLATFORM_ROLE), default: 'user', index: true },
     // Retained from HomeChef for migration traceability only; never used for authorization.
     legacyRole: { type: String, enum: ['customer', 'chef', 'admin', null], default: null },
     phone: { type: String, trim: true, maxlength: 20, default: '' },
     avatarUrl: { type: String, trim: true, maxlength: 500, default: '' },
     addresses: { type: [addressSchema], default: [] },
-    status: { type: String, enum: ['active', 'disabled'], default: 'active', index: true },
+    status: { type: String, enum: valuesOf(USER_STATUS), default: 'active', index: true },
     preferences: {
       theme: { type: String, enum: ['light', 'dark', 'system'], default: 'system' },
       locale: { type: String, default: 'en' },
@@ -70,4 +72,4 @@ userSchema.methods.toPublic = function toPublic() {
   };
 };
 
-module.exports = mongoose.models.User || mongoose.model('User', userSchema);
+module.exports = defineModel('User', userSchema);

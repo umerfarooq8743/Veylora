@@ -14,6 +14,7 @@ const { createBusinessSchema } = require('../businesses/business.schemas');
 const analytics = require('../analytics/analytics.service');
 const { buildFilter, auditQuery } = require('../audit/audit.routes');
 const { platformSearch } = require('../search/search.routes');
+const { BUSINESS_STATUS, PLATFORM_ROLE, USER_STATUS, valuesOf } = require('../../core/constants/enums');
 
 /** /api/platform — every route requires a platform super admin (enforced in app.js). */
 const router = express.Router();
@@ -29,7 +30,7 @@ router.use('/search', platformSearch);
 
 router.get(
   '/businesses',
-  validate({ query: pagination.extend({ status: z.enum(['pending', 'active', 'suspended']).optional(), type: z.enum(BUSINESS_TYPE_KEYS).optional() }) }),
+  validate({ query: pagination.extend({ status: z.enum(valuesOf(BUSINESS_STATUS)).optional(), type: z.enum(BUSINESS_TYPE_KEYS).optional() }) }),
   async (req, res) => {
     const { page, limit, q, sort, status, type } = req.valid.query;
     const filter = { deletedAt: null };
@@ -67,7 +68,7 @@ router.patch(
 
 router.get(
   '/users',
-  validate({ query: pagination.extend({ status: z.enum(['active', 'disabled']).optional(), platformRole: z.enum(['user', 'super_admin']).optional() }) }),
+  validate({ query: pagination.extend({ status: z.enum(valuesOf(USER_STATUS)).optional(), platformRole: z.enum(valuesOf(PLATFORM_ROLE)).optional() }) }),
   async (req, res) => {
     const { page, limit, q, sort, status, platformRole } = req.valid.query;
     const filter = {};
@@ -83,7 +84,7 @@ router.get(
 
 router.patch(
   '/users/:userId',
-  validate({ params: z.object({ userId: objectId }), body: z.object({ status: z.enum(['active', 'disabled']).optional(), platformRole: z.enum(['user', 'super_admin']).optional() }) }),
+  validate({ params: z.object({ userId: objectId }), body: z.object({ status: z.enum(valuesOf(USER_STATUS)).optional(), platformRole: z.enum(valuesOf(PLATFORM_ROLE)).optional() }) }),
   async (req, res) => {
     if (String(req.valid.params.userId) === String(req.user._id)) throw errors.forbidden('You cannot change your own platform access.');
     const user = await User.findById(req.valid.params.userId);

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 const notificationSchema = new mongoose.Schema(
   {
@@ -24,4 +25,4 @@ notificationSchema.index({ userId: 1, readAt: 1, createdAt: -1 });
 // Notification history is retained for 180 days.
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 3600 });
 
-module.exports = mongoose.models.Notification || mongoose.model('Notification', notificationSchema);
+module.exports = defineModel('Notification', notificationSchema);

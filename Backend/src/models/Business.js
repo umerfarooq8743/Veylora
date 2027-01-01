@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 const { BUSINESS_TYPE_KEYS, ALL_MODULES } = require('../core/config/businessTypes');
+const { BUSINESS_STATUS, valuesOf } = require('../core/constants/enums');
 
 const businessSchema = new mongoose.Schema(
   {
@@ -31,7 +33,7 @@ const businessSchema = new mongoose.Schema(
       inclusive: { type: Boolean, default: false },
       registrationNumber: { type: String, trim: true, maxlength: 60, default: '' }
     },
-    status: { type: String, enum: ['pending', 'active', 'suspended'], default: 'active', index: true },
+    status: { type: String, enum: valuesOf(BUSINESS_STATUS), default: 'active', index: true },
     statusReason: { type: String, maxlength: 300, default: '' },
     modules: {
       type: [{ type: String, enum: ALL_MODULES }],
@@ -47,4 +49,4 @@ const businessSchema = new mongoose.Schema(
 
 businessSchema.index({ name: 'text', description: 'text' });
 
-module.exports = mongoose.models.Business || mongoose.model('Business', businessSchema);
+module.exports = defineModel('Business', businessSchema);

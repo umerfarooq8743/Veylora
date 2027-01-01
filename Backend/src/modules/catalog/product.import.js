@@ -5,6 +5,7 @@ const { slugify, uniqueSlug } = require('../../core/utils/slug');
 const { errors } = require('../../core/http/errors');
 const inventory = require('../inventory/inventory.service');
 const audit = require('../audit/audit.service');
+const { PRODUCT_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const MAX_ROWS = 1000;
 const yes = (value) => ['true', 'yes', '1', 'y'].includes(String(value).trim().toLowerCase());
@@ -15,7 +16,7 @@ const rowSchema = z.object({
   price: money,
   category: z.string().trim().max(80).default(''),
   sku: z.string().trim().max(60).default(''),
-  status: z.enum(['draft', 'published', 'archived']).default('draft'),
+  status: z.enum(valuesOf(PRODUCT_STATUS)).default('draft'),
   available: z.boolean().default(true),
   featured: z.boolean().default(false),
   tags: z.array(z.string().trim().toLowerCase().max(40)).max(30).default([]),

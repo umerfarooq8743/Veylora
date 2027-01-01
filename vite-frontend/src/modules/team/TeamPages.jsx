@@ -8,10 +8,12 @@ import { useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
 import { Checkbox, Field, Input, Select, Switch, useForm } from '../../components/ui/Field';
 import { Alert, Avatar, Badge, Card, EmptyState, PageHeader, Skeleton } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { Dialog, FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
-import { MEMBER_STATUS } from '../../constants/status';
+import { BRANCH_STATUS_META, MEMBER_STATUS_META } from '../../constants/status';
 import { formatRelative } from '../../utils/format';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { BRANCH_STATUS, MEMBER_STATUS } from '../../constants/enums';
 
 function BranchPicker({ value, onChange }) {
   const ws = useWorkspace();
@@ -57,7 +59,7 @@ export function TeamPage() {
   };
   const saveMember = async () => {
     try {
-      await api.patch(`/businesses/${ws.businessId}/team/members/${editing._id}`, { ...splitRole(editing.roleValue), branchIds: editing.branchIds, status: editing.status === 'invited' ? undefined : editing.status });
+      await api.patch(`/businesses/${ws.businessId}/team/members/${editing._id}`, { ...splitRole(editing.roleValue), branchIds: editing.branchIds, status: editing.status === MEMBER_STATUS.INVITED ? undefined : editing.status });
       setEditing(null);
       members.reload();
       toast.success('Member updated');
@@ -66,7 +68,7 @@ export function TeamPage() {
     }
   };
   const remove = async (member) => {
-    if (!(await confirm({ title: member.status === 'invited' ? 'Revoke invitation?' : `Remove ${member.user?.name || member.email}?`, description: 'They immediately lose access to this business.', confirmLabel: 'Remove', tone: 'danger' }))) return;
+    if (!(await confirm({ title: member.status === MEMBER_STATUS.INVITED ? 'Revoke invitation?' : `Remove ${member.user?.name || member.email}?`, description: 'They immediately lose access to this business.', confirmLabel: 'Remove', tone: 'danger' }))) return;
     try {
       await api.delete(`/businesses/${ws.businessId}/team/members/${member._id}`);
       members.reload();
@@ -84,13 +86,13 @@ export function TeamPage() {
           { key: 'name', header: 'Member', mobile: 'title', render: (member) => <span className="row row--nowrap" style={{ gap: 10 }}><Avatar name={member.user?.name || member.email} src={member.user?.avatarUrl} size="sm" /><span><strong>{member.user?.name || 'Pending invitation'}</strong><span className="subtle" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>{member.email}</span></span></span> },
           { key: 'role', header: 'Role', render: (member) => <Badge tone={member.role === 'owner' ? 'accent' : undefined}>{member.roleName}</Badge> },
           { key: 'branches', header: 'Branches', defaultHidden: ws.branches.length <= 1, render: (member) => (member.branchIds.length ? member.branchIds.map((id) => ws.branches.find((branch) => branch._id === id)?.name).filter(Boolean).join(', ') : 'All') },
-          { key: 'status', header: 'Status', render: (member) => <Badge tone={MEMBER_STATUS[member.status]?.tone}>{MEMBER_STATUS[member.status]?.label}</Badge> },
+          { key: 'status', header: 'Status', render: (member) => <StatusBadge value={member.status} meta={MEMBER_STATUS_META} /> },
           { key: 'lastLogin', header: 'Last active', render: (member) => (member.user?.lastLoginAt ? formatRelative(member.user.lastLoginAt) : '—') },
           {
             key: 'actions', header: '',
             render: (member) => canManage && member.role !== 'owner' && member.user?._id !== user._id && (
               <span className="row row--nowrap">
-                {member.status !== 'invited' && <Button size="sm" onClick={() => setEditing({ ...member, roleValue: member.role === 'custom' ? `custom:${member.customRoleId}` : member.role })}>Edit</Button>}
+                {member.status !== MEMBER_STATUS.INVITED && <Button size="sm" onClick={() => setEditing({ ...member, roleValue: member.role === 'custom' ? `custom:${member.customRoleId}` : member.role })}>Edit</Button>}
                 <Button size="sm" variant="ghost" iconOnly icon={Trash2} aria-label="Remove member" onClick={() => remove(member)} />
               </span>
             )
@@ -103,9 +105,8 @@ export function TeamPage() {
         empty={<EmptyState icon={UserRoundCog} title="Just you so far" description="Invite chefs, managers and delivery staff." />}
       />
 
-      <Dialog open={inviting} onClose={() => setInviting(false)} title="Invite a team member" description="They'll join with the role you choose. You can change it later."
-        footer={inviteResult ? <Button variant="primary" onClick={() => setInviting(false)}>Done</Button> : <><Button onClick={() => setInviting(false)}>Cancel</Button><Button variant="primary" onClick={invite}>Send invitation</Button></>}>
-        {inviteResult ? (
+      <Dialog open={inviting && Boolean(inviteResult)} onClose={() => setInviting(false)} title="Invitation ready" footer={<Button variant="primary" onClick={() => setInviting(false)}>Done</Button>}>
+        {inviteResult && (
           <div className="stack">
             {inviteResult.emailDelivered ? <Alert tone="success">Invitation email sent to {form.values.email}.</Alert> : (
               <>
@@ -114,25 +115,25 @@ export function TeamPage() {
               </>
             )}
           </div>
-        ) : (
-          <div className="stack">
-            <Field label="Email" error={form.errors.email} required><Input type="email" {...form.bind('email')} autoFocus /></Field>
-            <Field label="Role" error={form.errors.role || form.errors.customRoleId}><Select {...form.bind('role')} options={roleOptions} /></Field>
-            <p className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{roles.data?.system?.find((role) => role.key === form.values.role)?.description}</p>
-            <BranchPicker value={form.values.branchIds} onChange={(branchIds) => form.set('branchIds', branchIds)} />
-          </div>
         )}
       </Dialog>
+      <FormDialog open={inviting && !inviteResult} onClose={() => setInviting(false)} title="Invite a team member" description="They'll join with the role you choose. You can change it later." onSubmit={invite} submitLabel="Send invitation">
+        <div className="stack">
+          <Field label="Email" error={form.errors.email} required><Input type="email" {...form.bind('email')} autoFocus /></Field>
+          <Field label="Role" error={form.errors.role || form.errors.customRoleId} hint={roles.data?.system?.find((role) => role.key === form.values.role)?.description}><Select {...form.bind('role')} options={roleOptions} /></Field>
+          <BranchPicker value={form.values.branchIds} onChange={(branchIds) => form.set('branchIds', branchIds)} />
+        </div>
+      </FormDialog>
 
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} title={`Edit ${editing?.user?.name || ''}`} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={saveMember}>Save</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} title={`Edit ${editing?.user?.name || ''}`} onSubmit={saveMember}>
         {editing && (
           <div className="stack">
             <Field label="Role"><Select value={editing.roleValue} onChange={(event) => setEditing({ ...editing, roleValue: event.target.value })} options={roleOptions} /></Field>
             <BranchPicker value={editing.branchIds} onChange={(branchIds) => setEditing({ ...editing, branchIds })} />
-            <Switch checked={editing.status === 'active'} onChange={(value) => setEditing({ ...editing, status: value ? 'active' : 'disabled' })} label="Active" description="Disabled members cannot access this business." />
+            <Switch checked={editing.status === MEMBER_STATUS.ACTIVE} onChange={(value) => setEditing({ ...editing, status: value ? MEMBER_STATUS.ACTIVE : MEMBER_STATUS.DISABLED })} label="Active" description="Disabled members cannot access this business." />
           </div>
         )}
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }
@@ -216,7 +217,7 @@ export function RolesPage() {
       <Dialog open={Boolean(viewing)} onClose={() => setViewing(null)} size="lg" title={viewing?.name} description={viewing?.description}>
         {viewing && <PermissionGrid groups={metadata.data?.permissions || []} can={ws.can} selected={viewing.permissions} readOnly />}
       </Dialog>
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} size="lg" title={editing?._id ? `Edit ${editing.name}` : 'New custom role'} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.name?.trim() || !editing?.permissions?.length} onClick={save}>Save role</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} size="lg" title={editing?._id ? `Edit ${editing.name}` : 'New custom role'} onSubmit={save} submitLabel="Save role" disabled={!editing?.name?.trim() || !editing?.permissions?.length}>
         {editing && (
           <div className="stack">
             <div className="form-grid">
@@ -226,12 +227,12 @@ export function RolesPage() {
             <PermissionGrid groups={metadata.data?.permissions || []} can={ws.can} selected={editing.permissions} onToggle={(key) => setEditing({ ...editing, permissions: editing.permissions.includes(key) ? editing.permissions.filter((item) => item !== key) : [...editing.permissions, key] })} />
           </div>
         )}
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }
 
-const EMPTY_BRANCH = { name: '', code: '', phone: '', address: { line1: '', city: '', postalCode: '' }, isDefault: false, status: 'active', deliveryZones: [] };
+const EMPTY_BRANCH = { name: '', code: '', phone: '', address: { line1: '', city: '', postalCode: '' }, isDefault: false, status: BRANCH_STATUS.ACTIVE, deliveryZones: [] };
 
 export function BranchesPage() {
   const ws = useWorkspace();
@@ -278,7 +279,7 @@ export function BranchesPage() {
           { key: 'name', header: 'Branch', mobile: 'title', render: (branch) => <span><strong>{branch.name}</strong> <span className="subtle mono">{branch.code}</span> {branch.isDefault && <Badge tone="accent">Default</Badge>}</span> },
           { key: 'address', header: 'Address', render: (branch) => [branch.address?.line1, branch.address?.city].filter(Boolean).join(', ') || '—' },
           { key: 'zones', header: 'Delivery zones', render: (branch) => branch.deliveryZones.filter((zone) => zone.active).length || 'Default fee' },
-          { key: 'status', header: 'Status', render: (branch) => <Badge tone={branch.status === 'active' ? 'success' : undefined}>{branch.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
+          { key: 'status', header: 'Status', render: (branch) => <StatusBadge value={branch.status} meta={BRANCH_STATUS_META} /> },
           { key: 'actions', header: '', render: (branch) => canManage && <span className="row row--nowrap"><Button size="sm" onClick={() => { setErrors({}); setEditing({ ...branch, deliveryZones: branch.deliveryZones.map((zone) => ({ ...zone, areas: zone.areas.join(', ') })) }); }}>Edit</Button>{!branch.isDefault && <Button size="sm" variant="ghost" iconOnly icon={Trash2} aria-label={`Delete ${branch.name}`} onClick={() => remove(branch)} />}</span> }
         ]}
         rows={data?.items || []}
@@ -287,7 +288,7 @@ export function BranchesPage() {
         onRetry={reload}
         empty={<EmptyState icon={MapPin} title="No branches" />}
       />
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} size="lg" title={editing?._id ? `Edit ${editing.name}` : 'New branch'} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={save}>Save branch</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} size="lg" title={editing?._id ? `Edit ${editing.name}` : 'New branch'} onSubmit={save} submitLabel="Save branch">
         {editing && (
           <div className="stack">
             <div className="form-grid">
@@ -297,7 +298,7 @@ export function BranchesPage() {
               <Field label="City"><Input value={editing.address?.city || ''} onChange={(event) => setEditing({ ...editing, address: { ...editing.address, city: event.target.value } })} /></Field>
               <Field label="Address" className="span-2"><Input value={editing.address?.line1 || ''} onChange={(event) => setEditing({ ...editing, address: { ...editing.address, line1: event.target.value } })} /></Field>
               <Switch checked={editing.isDefault} disabled={editing._id && editing.isDefault} onChange={(value) => setEditing({ ...editing, isDefault: value })} label="Default branch" description="Used for storefront orders and stock." />
-              <Switch checked={editing.status === 'active'} disabled={editing.isDefault} onChange={(value) => setEditing({ ...editing, status: value ? 'active' : 'inactive' })} label="Active" />
+              <Switch checked={editing.status === BRANCH_STATUS.ACTIVE} disabled={editing.isDefault} onChange={(value) => setEditing({ ...editing, status: value ? BRANCH_STATUS.ACTIVE : BRANCH_STATUS.INACTIVE })} label="Active" />
             </div>
             <div className="row row--between"><h3 className="section-title">Delivery zones</h3><Button size="sm" icon={Plus} onClick={() => setEditing({ ...editing, deliveryZones: [...editing.deliveryZones, { name: '', areas: '', fee: 0, minimumOrder: 0, estimatedMinutes: 45, active: true }] })}>Add zone</Button></div>
             {editing.deliveryZones.length === 0 && <p className="subtle" style={{ fontSize: 'var(--text-sm)' }}>Without zones, the default delivery fee from Settings → Delivery applies.</p>}
@@ -318,7 +319,7 @@ export function BranchesPage() {
             ))}
           </div>
         )}
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }

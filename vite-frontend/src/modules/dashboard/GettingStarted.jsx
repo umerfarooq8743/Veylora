@@ -3,6 +3,7 @@ import { Check, ChevronRight, Clock, ImagePlus, MapPin, Package, Rocket, Store, 
 import { api } from '../../api/client';
 import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useLocalStorage, useQuery } from '../../hooks';
+import { PRODUCT_STATUS } from '../../constants/enums';
 
 /**
  * Onboarding checklist for new businesses. Every item is computed from real data
@@ -11,7 +12,7 @@ import { useLocalStorage, useQuery } from '../../hooks';
 export function GettingStarted({ hasOrders }) {
   const ws = useWorkspace();
   const [dismissed, setDismissed] = useLocalStorage(`veylora.onboarding.${ws.businessId}.dismissed`, false);
-  const products = useQuery((signal) => api.list(`/businesses/${ws.businessId}/products`, { limit: 1, status: 'published' }, { signal }), [ws.businessId], { enabled: ws.can('products.read') && !dismissed });
+  const products = useQuery((signal) => api.list(`/businesses/${ws.businessId}/products`, { limit: 1, status: PRODUCT_STATUS.PUBLISHED }, { signal }), [ws.businessId], { enabled: ws.can('products.read') && !dismissed });
   const team = useQuery((signal) => api.list(`/businesses/${ws.businessId}/team/members`, { limit: 2 }, { signal }), [ws.businessId], { enabled: ws.canAny('team.read', 'team.manage') && !dismissed });
 
   if (dismissed || !ws.canAny('business.update', 'products.create')) return null;

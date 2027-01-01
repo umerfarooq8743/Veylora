@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { CUSTOMER_STATUS, valuesOf } = require('../core/constants/enums');
 
 /** Per-business CRM record. Stats are maintained by the order service. */
 const customerProfileSchema = new mongoose.Schema(
@@ -8,7 +10,7 @@ const customerProfileSchema = new mongoose.Schema(
     name: { type: String, maxlength: 120, default: '' },
     email: { type: String, maxlength: 254, default: '' },
     phone: { type: String, maxlength: 20, default: '' },
-    status: { type: String, enum: ['active', 'blocked'], default: 'active' },
+    status: { type: String, enum: valuesOf(CUSTOMER_STATUS), default: 'active' },
     tags: { type: [{ type: String, trim: true, lowercase: true, maxlength: 40 }], default: [] },
     notes: {
       type: [
@@ -34,4 +36,4 @@ customerProfileSchema.index({ businessId: 1, totalSpent: -1 });
 customerProfileSchema.index({ businessId: 1, lastOrderAt: -1 });
 customerProfileSchema.index({ businessId: 1, firstOrderAt: 1 });
 
-module.exports = mongoose.models.CustomerProfile || mongoose.model('CustomerProfile', customerProfileSchema);
+module.exports = defineModel('CustomerProfile', customerProfileSchema);

@@ -13,6 +13,7 @@ const bus = require('../../core/events/bus');
 const { logger } = require('../../core/logger');
 const { priceLine, evaluateCoupon, calculateTotals, isWithinSchedule } = require('./pricing');
 const { openStatus } = require('../../core/utils/hours');
+const { BRANCH_STATUS, BUSINESS_STATUS, FULFILLMENT_TYPE, INVENTORY_STATE, ORDER_STATUS, PAYMENT_EVENT, PAYMENT_STATUS, PRODUCT_STATUS, REDEMPTION_STATUS } = require('../../core/constants/enums');
 
 const COUPON_MESSAGES = {
   inactive: 'This coupon is not active.',
@@ -41,16 +42,16 @@ const UNAVAILABLE_MESSAGES = {
 
 async function loadBusiness(businessId) {
   const business = await Business.findOne({ _id: businessId, deletedAt: null });
-  if (!business || business.status !== 'active') throw errors.notFound('Business');
+  if (!business || business.status !== BUSINESS_STATUS.ACTIVE) throw errors.notFound('Business');
   if (!enabledModules(business).includes('orders')) throw errors.forbidden('This business is not accepting online orders.', 'ORDERS_DISABLED');
   return business;
 }
 
 async function loadBranch(business, branchId) {
-  const filter = { businessId: business._id, status: 'active' };
+  const filter = { businessId: business._id, status: BRANCH_STATUS.ACTIVE };
   if (branchId) filter._id = branchId;
   else filter.isDefault = true;
-  const branch = (await Branch.findOne(filter).lean()) || (!branchId ? await Branch.findOne({ businessId: business._id, status: 'active' }).lean() : null);
+  const branch = (await Branch.findOne(filter).lean()) || (!branchId ? await Branch.findOne({ businessId: business._id, status: BRANCH_STATUS.ACTIVE }).lean() : null);
   if (!branch) throw errors.badRequest('The selected branch is not available.');
   return branch;
 }
@@ -73,7 +74,7 @@ async function buildQuote({ businessId, branchId, items, couponCode, fulfillment
   }
 
   const productIds = [...new Set(items.map((item) => String(item.productId)))].filter((id) => mongoose.isValidObjectId(id));
-  const products = await Product.find({ _id: { $in: productIds }, businessId: business._id, status: 'published', deletedAt: null }).lean();
+  const products = await Product.find({ _id: { $in: productIds }, businessId: business._id, status: PRODUCT_STATUS.PUBLISHED, deletedAt: null }).lean();
   const productMap = new Map(products.map((product) => [String(product._id), product]));
   const stock = await inventory.availabilityAt(business._id, branch._id, products.filter((p) => p.trackInventory).map((p) => p._id));
   const requestedPerProduct = new Map();
@@ -94,6 +95,8 @@ async function buildQuote({ businessId, branchId, items, couponCode, fulfillment
     const priced = priceLine(product, item);
     if (!priced.ok) { reject(priced.reason, priced.group ? { group: priced.group } : {}); continue; }
     lines.push({
+      // Position in the request, so the cart can match lines that differ only by options.
+      index,
       productId: product._id,
       variantId: priced.variant?._id || null,
       name: product.name,
@@ -111,15 +114,15 @@ async function buildQuote({ businessId, branchId, items, couponCode, fulfillment
   }
 
   // Fulfillment
-  const type = fulfillment?.type || (settings.checkout.allowDelivery ? 'delivery' : 'pickup');
-  if (type === 'delivery' && !settings.checkout.allowDelivery) issues.push({ code: 'delivery_disabled', message: 'Delivery is not available for this business.' });
-  if (type === 'pickup' && !settings.checkout.allowPickup) issues.push({ code: 'pickup_disabled', message: 'Pickup is not available for this business.' });
+  const type = fulfillment?.type || (settings.checkout.allowDelivery ? FULFILLMENT_TYPE.DELIVERY : FULFILLMENT_TYPE.PICKUP);
+  if (type === FULFILLMENT_TYPE.DELIVERY && !settings.checkout.allowDelivery) issues.push({ code: 'delivery_disabled', message: 'Delivery is not available for this business.' });
+  if (type === FULFILLMENT_TYPE.PICKUP && !settings.checkout.allowPickup) issues.push({ code: 'pickup_disabled', message: 'Pickup is not available for this business.' });
 
   let deliveryFeeMinor = 0;
   let zone = null;
   let estimateMinutes = settings.delivery.defaultEstimateMinutes;
   const activeZones = (branch.deliveryZones || []).filter((item) => item.active);
-  if (type === 'delivery') {
+  if (type === FULFILLMENT_TYPE.DELIVERY) {
     if (fulfillment?.zoneId) {
       zone = activeZones.find((item) => String(item._id) === String(fulfillment.zoneId));
       if (!zone) issues.push({ code: 'invalid_zone', message: 'The selected delivery zone is not available.' });
@@ -140,7 +143,7 @@ async function buildQuote({ businessId, branchId, items, couponCode, fulfillment
     if (!coupon) {
       couponResult = { code: couponCode.toUpperCase(), valid: false, reason: 'not_found', message: COUPON_MESSAGES.not_found, discount: 0 };
     } else {
-      const customerRedemptions = customerId ? await CouponRedemption.countDocuments({ couponId: coupon._id, customerId, status: 'active' }) : 0;
+      const customerRedemptions = customerId ? await CouponRedemption.countDocuments({ couponId: coupon._id, customerId, status: REDEMPTION_STATUS.ACTIVE }) : 0;
       const evaluation = evaluateCoupon(coupon, { lines, subtotalMinor, customerId, customerRedemptions });
       couponResult = {
         code: coupon.code,
@@ -158,7 +161,7 @@ async function buildQuote({ businessId, branchId, items, couponCode, fulfillment
     discountMinor: couponResult?.valid ? couponResult.discountMinor : 0,
     tax: business.tax,
     deliveryFeeMinor,
-    freeDeliveryThresholdMinor: type === 'delivery' ? toMinor(settings.delivery.freeDeliveryThreshold) : 0
+    freeDeliveryThresholdMinor: type === FULFILLMENT_TYPE.DELIVERY ? toMinor(settings.delivery.freeDeliveryThreshold) : 0
   });
 
   const minimum = Math.max(settings.orders.minimumOrderAmount, zone?.minimumOrder || 0);
@@ -202,12 +205,12 @@ async function claimCoupon(coupon, customerId, orderId, discountMinor) {
   const claimed = await Coupon.findOneAndUpdate(
     { _id: coupon._id, active: true, $or: [{ usageLimit: null }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
     { $inc: { usedCount: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!claimed) throw errors.conflict(COUPON_MESSAGES.usage_limit_reached, 'COUPON_INVALID');
   const redemption = await CouponRedemption.create({ businessId: coupon.businessId, couponId: coupon._id, customerId, orderId, discount: fromMinor(discountMinor) });
   // Re-count after inserting so two parallel checkouts cannot both pass the per-customer limit.
-  const count = await CouponRedemption.countDocuments({ couponId: coupon._id, customerId, status: 'active', createdAt: { $lte: redemption.createdAt } });
+  const count = await CouponRedemption.countDocuments({ couponId: coupon._id, customerId, status: REDEMPTION_STATUS.ACTIVE, createdAt: { $lte: redemption.createdAt } });
   if (count > (coupon.perCustomerLimit || 1)) {
     await releaseCoupon(coupon._id, orderId);
     throw errors.conflict(COUPON_MESSAGES.already_used, 'COUPON_INVALID');
@@ -215,7 +218,7 @@ async function claimCoupon(coupon, customerId, orderId, discountMinor) {
 }
 
 async function releaseCoupon(couponId, orderId) {
-  const result = await CouponRedemption.updateOne({ couponId, orderId, status: 'active' }, { status: 'void' });
+  const result = await CouponRedemption.updateOne({ couponId, orderId, status: REDEMPTION_STATUS.ACTIVE }, { status: REDEMPTION_STATUS.VOID });
   if (result.modifiedCount) await Coupon.updateOne({ _id: couponId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
 }
 
@@ -242,7 +245,7 @@ async function placeOrder(user, input, meta) {
 
   const phone = input.fulfillment?.phone || user.phone || '';
   if (settings.orders.requireCustomerPhone && !phone) throw errors.validation([{ path: 'fulfillment.phone', message: 'Phone number is required' }]);
-  if (response.fulfillment.type === 'delivery' && !input.fulfillment?.address?.line1) {
+  if (response.fulfillment.type === FULFILLMENT_TYPE.DELIVERY && !input.fulfillment?.address?.line1) {
     throw errors.validation([{ path: 'fulfillment.address.line1', message: 'Delivery address is required' }]);
   }
 
@@ -271,7 +274,7 @@ async function placeOrder(user, input, meta) {
       orderNumber: `${settings.orders.numberPrefix}-${String(sequence).padStart(5, '0')}`,
       customerId: user._id,
       customer: { name: user.name, email: user.email, phone },
-      items: lines.map(({ lineMinor, ...line }) => line),
+      items: lines.map(({ lineMinor, index, ...line }) => line),
       pricing: {
         currency: business.currency,
         subtotal: response.pricing.subtotal,
@@ -285,15 +288,15 @@ async function placeOrder(user, input, meta) {
       coupon: response.coupon?.valid ? { couponId: coupon._id, code: coupon.code } : { couponId: null, code: null },
       fulfillment: {
         type: response.fulfillment.type,
-        address: response.fulfillment.type === 'delivery' ? input.fulfillment.address : {},
+        address: response.fulfillment.type === FULFILLMENT_TYPE.DELIVERY ? input.fulfillment.address : {},
         zoneName: response.fulfillment.zone?.name || '',
         estimatedReadyAt: new Date(now.getTime() + response.fulfillment.estimateMinutes * 60 * 1000)
       },
-      payment: { method: paymentMethod, status: 'pending' },
-      status: 'pending',
-      statusHistory: [{ status: 'pending', at: now, by: user._id, note: 'Order placed' }],
+      payment: { method: paymentMethod, status: PAYMENT_STATUS.PENDING },
+      status: ORDER_STATUS.PENDING,
+      statusHistory: [{ status: ORDER_STATUS.PENDING, at: now, by: user._id, note: 'Order placed' }],
       notes: settings.checkout.allowOrderNotes ? input.notes || '' : '',
-      inventoryState: stockReserved ? 'reserved' : 'none',
+      inventoryState: stockReserved ? INVENTORY_STATE.RESERVED : INVENTORY_STATE.NONE,
       idempotencyKey: input.idempotencyKey || null
     });
     orderCreated = true;
@@ -306,9 +309,9 @@ async function placeOrder(user, input, meta) {
       method: paymentMethod,
       amount: order.pricing.total,
       currency: business.currency,
-      status: 'pending',
+      status: PAYMENT_STATUS.PENDING,
       reference: order.orderNumber,
-      events: [{ type: 'created', amount: order.pricing.total, by: user._id }]
+      events: [{ type: PAYMENT_EVENT.CREATED, amount: order.pricing.total, by: user._id }]
     });
     await customers.recordOrderPlaced(order);
     profileRecorded = true;
@@ -321,7 +324,7 @@ async function placeOrder(user, input, meta) {
     if (settings.orders.autoConfirm) {
       const { transition } = require('./order.service');
       try {
-        await transition({ business, isSystem: true }, null, order._id, { status: 'confirmed', note: 'Automatically confirmed' });
+        await transition({ business, isSystem: true }, null, order._id, { status: ORDER_STATUS.CONFIRMED, note: 'Automatically confirmed' });
       } catch (confirmError) {
         // The order is valid and stays pending; staff can confirm it manually.
         logger.error('Auto-confirm failed', { orderId: order._id, error: confirmError });

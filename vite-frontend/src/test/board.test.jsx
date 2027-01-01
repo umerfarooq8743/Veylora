@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { nextStatus, minutesSince, formatElapsed } from '../modules/orders/LiveBoard';
+import { nextStatus, minutesSince, formatElapsed } from '../utils/workflow';
 import { OpenBadge } from '../modules/storefront/StorefrontPages';
 
 const workflow = {

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 /**
  * Customer feedback. `type: review` rates a product (one per customer per product);
@@ -30,4 +31,4 @@ reviewSchema.index(
 );
 reviewSchema.index({ businessId: 1, type: 1, createdAt: -1 });
 
-module.exports = mongoose.models.Review || mongoose.model('Review', reviewSchema);
+module.exports = defineModel('Review', reviewSchema);

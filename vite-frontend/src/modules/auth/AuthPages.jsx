@@ -5,12 +5,16 @@ import { api } from '../../api/client';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
 import { Button } from '../../components/ui/Button';
-import { Field, Input, useForm } from '../../components/ui/Field';
+import { ChoiceCard, Field, Input, useForm } from '../../components/ui/Field';
 import { Alert, Spinner } from '../../components/ui/Display';
 import { BrandMark } from '../../components/navigation/Navigation';
 import { LogoMark } from '../../components/navigation/Logo';
+import { PLATFORM_ROLE } from '../../constants/enums';
+import { usePageTitle } from '../../hooks';
+import { safeNextPath } from '../../utils/navigation';
 
 function AuthLayout({ title, lead, children, footer }) {
+  usePageTitle(title);
   return (
     <div className="auth">
       <aside className="auth__aside">
@@ -67,10 +71,8 @@ const DEMO_ACCOUNTS = import.meta.env.DEV
     ]
   : [];
 
-function safeNext(params) {
-  const next = params.get('next');
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
-}
+/** Keeps `?next=` when switching between signing in and registering. */
+const withSearch = (path, params) => (params.size ? `${path}?${params}` : path);
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -86,9 +88,9 @@ export function LoginPage() {
     setPending(true);
     try {
       const me = await login(form.values);
-      const next = safeNext(params);
+      const next = safeNextPath(params);
       if (next) navigate(next, { replace: true });
-      else if (me.user.platformRole === 'super_admin') navigate('/platform', { replace: true });
+      else if (me.user.platformRole === PLATFORM_ROLE.SUPER_ADMIN) navigate('/platform', { replace: true });
       else if (me.memberships.length) navigate('/app', { replace: true });
       else navigate('/', { replace: true });
     } catch (err) {
@@ -99,7 +101,7 @@ export function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome back" lead="Sign in to your Veylora account." footer={<>New to Veylora? <Link to="/register" className="link">Create an account</Link></>}>
+    <AuthLayout title="Welcome back" lead="Sign in to your Veylora account." footer={<>New to Veylora? <Link to={withSearch('/register', params)} className="link">Create an account</Link></>}>
       <form className="stack" onSubmit={submit} noValidate>
         {error && <Alert tone="danger">{error.message}</Alert>}
         <Field label="Email" error={form.errors.email} required>
@@ -108,10 +110,7 @@ export function LoginPage() {
         <Field label="Password" error={form.errors.password} required>
           <Input type="password" autoComplete="current-password" icon={Lock} {...form.bind('password')} />
         </Field>
-        <div className="row row--between">
-          <span />
-          <Link to="/forgot-password" className="muted" style={{ fontSize: 'var(--text-sm)' }}>Forgot password?</Link>
-        </div>
+        <Link to="/forgot-password" className="link auth__forgot">Forgot password?</Link>
         <Button type="submit" variant="primary" size="lg" block loading={pending}>Sign in</Button>
       </form>
       {import.meta.env.DEV && (
@@ -149,7 +148,7 @@ export function RegisterPage() {
     try {
       const { name, email, password } = form.values;
       await register({ name, email, password });
-      const next = safeNext(params);
+      const next = safeNextPath(params);
       navigate(next || (form.values.intent === 'sell' ? '/start' : '/'), { replace: true });
     } catch (err) {
       if (!form.applyServerErrors(err)) setError(err);
@@ -159,7 +158,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create your account" lead="Order from local businesses, or set up your own." footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
+    <AuthLayout title="Create your account" lead="Order from local businesses, or set up your own." footer={<>Already have an account? <Link to={withSearch('/login', params)} className="link">Sign in</Link></>}>
       <form className="stack" onSubmit={submit} noValidate>
         {error && <Alert tone="danger">{error.message}</Alert>}
         <div className="grid grid--2" role="radiogroup" aria-label="What brings you here?">
@@ -167,18 +166,7 @@ export function RegisterPage() {
             { value: 'shop', label: 'I want to order', icon: UserRound },
             { value: 'sell', label: 'I want to sell', icon: Building2 }
           ].map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={form.values.intent === option.value}
-              className="card card--interactive"
-              style={{ padding: 'var(--space-4)', textAlign: 'left', borderColor: form.values.intent === option.value ? 'var(--brand)' : undefined, boxShadow: form.values.intent === option.value ? 'var(--ring)' : undefined }}
-              onClick={() => form.set('intent', option.value)}
-            >
-              <option.icon size={18} style={{ color: 'var(--brand)' }} />
-              <strong style={{ display: 'block', marginTop: 8, fontSize: 'var(--text-sm)' }}>{option.label}</strong>
-            </button>
+            <ChoiceCard key={option.value} name="intent" checked={form.values.intent === option.value} onChange={() => form.set('intent', option.value)} icon={option.icon} title={option.label} />
           ))}
         </div>
         <Field label="Full name" error={form.errors.name} required>

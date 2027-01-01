@@ -4,14 +4,16 @@ import { Archive, Copy, FileUp, ImageOff, ImagePlus, MoreHorizontal, Package, Pl
 import { api } from '../../api/client';
 import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useToast, useConfirm } from '../../app/providers/FeedbackProvider';
-import { useDebounced, useListParams, useQuery } from '../../hooks';
+import { useListParams, useQuery, useSearchField } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Checkbox, Field, Input, Select, Switch, TagInput, Textarea, useForm } from '../../components/ui/Field';
+import { Checkbox, Field, FileInput, Input, Select, Switch, TagInput, Textarea, useForm, metaOptions } from '../../components/ui/Field';
 import { Alert, Badge, Card, EmptyState, ErrorState, Menu, MenuItem, PageHeader, Skeleton } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { Dialog, FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
-import { PRODUCT_STATUS } from '../../constants/status';
+import { PRODUCT_STATUS_META } from '../../constants/status';
 import { assetUrl } from '../../utils/format';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { PRODUCT_STATUS } from '../../constants/enums';
 
 function ImportDialog({ onClose, onDone }) {
   const ws = useWorkspace();
@@ -58,7 +60,7 @@ function ImportDialog({ onClose, onDone }) {
           <div className="empty__icon"><FileUp /></div>
           <strong>{pending ? 'Reading file…' : 'Choose a CSV file'}</strong>
           <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>Up to 1,000 rows · 2 MB. Rows are validated before anything is saved. Existing SKUs are updated.</span>
-          <input type="file" accept=".csv,text/csv" hidden onChange={(event) => upload(event.target.files?.[0])} />
+          <FileInput accept=".csv,text/csv" onFile={upload} disabled={pending} />
         </label>
       ) : (
         <div className="stack">
@@ -97,14 +99,9 @@ export function ProductsPage() {
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
   const [params, update] = useListParams(searchParams, setSearchParams, { sort: '-createdAt' });
-  const [search, setSearch] = useState(params.q);
+  const [search, setSearch] = useSearchField(params.q, (q) => update({ q }));
   const [selected, setSelected] = useState([]);
   const [importing, setImporting] = useState(false);
-  const debounced = useDebounced(search, 300);
-  useEffect(() => {
-    if (debounced !== params.q) update({ q: debounced });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
 
   const categories = useQuery((signal) => api.list(`/businesses/${ws.businessId}/categories`, { limit: 100 }, { signal }), [ws.businessId]);
   const query = { page: params.page, limit: params.limit, q: params.q || undefined, sort: params.sort, status: params.status || undefined, categoryId: params.categoryId || undefined, mine: params.mine || undefined };
@@ -175,7 +172,7 @@ export function ProductsPage() {
               </span>
             )
           },
-          { key: 'status', header: 'Status', render: (product) => <span className="row" style={{ gap: 4 }}><Badge tone={PRODUCT_STATUS[product.status]?.tone}>{PRODUCT_STATUS[product.status]?.label}</Badge>{!product.available && <Badge tone="warning">Unavailable</Badge>}</span> },
+          { key: 'status', header: 'Status', render: (product) => <span className="row" style={{ gap: 4 }}><StatusBadge value={product.status} meta={PRODUCT_STATUS_META} />{!product.available && <Badge tone="warning">Unavailable</Badge>}</span> },
           { key: 'price', header: 'Price', sortable: true, align: 'right', render: (product) => <span className="tabular">{ws.money(product.price)}{product.variants?.length ? ` +${product.variants.length} variants` : ''}</span> },
           { key: 'stock', header: 'Stock', align: 'right', render: (product) => (product.trackInventory ? <Badge tone={(product.stock?.available ?? 0) <= 0 ? 'danger' : undefined}>{product.stock?.available ?? 0}</Badge> : <span className="subtle">Not tracked</span>) },
           { key: 'soldCount', header: 'Sold', sortable: true, align: 'right', render: (product) => <span className="tabular">{product.soldCount || 0}</span> },
@@ -208,7 +205,7 @@ export function ProductsPage() {
         filters={
           <>
             <Select value={params.status || ''} onChange={(event) => update({ status: event.target.value })} aria-label="Status" style={{ width: 'auto' }}>
-              <option value="">Active statuses</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
+              <option value="">Active statuses</option>{metaOptions(PRODUCT_STATUS_META)}
             </Select>
             <Select value={params.categoryId || ''} onChange={(event) => update({ categoryId: event.target.value })} aria-label="Category" style={{ width: 'auto' }}>
               <option value="">All categories</option>
@@ -225,7 +222,7 @@ export function ProductsPage() {
 }
 
 const EMPTY_PRODUCT = {
-  name: '', description: '', categoryId: '', price: '', compareAtPrice: '', sku: '', status: 'draft', available: true, featured: false, tags: [],
+  name: '', description: '', categoryId: '', price: '', compareAtPrice: '', sku: '', status: PRODUCT_STATUS.DRAFT, available: true, featured: false, tags: [],
   attributes: {}, customFields: {}, variants: [], optionGroups: [], images: [], trackInventory: undefined, initialStock: '', lowStockThreshold: '',
   availability: { days: [], startTime: '', endTime: '' }
 };
@@ -379,7 +376,7 @@ export function ProductFormPage() {
                 {v.images.length < 10 && (
                   <label className="card" style={{ width: 96, height: 96, display: 'grid', placeItems: 'center', cursor: 'pointer', borderStyle: 'dashed' }}>
                     {uploading ? <span className="spinner" /> : <ImagePlus className="subtle" aria-label="Add image" />}
-                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(event) => uploadImage(event.target.files?.[0])} />
+                    <FileInput accept="image/png,image/jpeg,image/webp,image/gif" onFile={uploadImage} disabled={uploading} />
                   </label>
                 )}
               </div>
@@ -466,7 +463,7 @@ export function ProductFormPage() {
           <div className="stack">
             <Card title="Visibility">
               <div className="stack">
-                <Field label="Status"><Select {...form.bind('status')} options={[{ value: 'draft', label: 'Draft — hidden from customers' }, { value: 'published', label: 'Published' }, { value: 'archived', label: 'Archived' }]} /></Field>
+                <Field label="Status"><Select {...form.bind('status')} options={[{ value: PRODUCT_STATUS.DRAFT, label: 'Draft — hidden from customers' }, { value: PRODUCT_STATUS.PUBLISHED, label: 'Published' }, { value: PRODUCT_STATUS.ARCHIVED, label: 'Archived' }]} /></Field>
                 <Switch checked={v.available} onChange={(value) => form.set('available', value)} label="Available to order" description="Turn off temporarily without unpublishing." />
                 <Switch checked={v.featured} onChange={(value) => form.set('featured', value)} label="Featured" description="Highlighted in the storefront." />
               </div>
@@ -563,7 +560,7 @@ export function CategoriesPage() {
         onRetry={reload}
         empty={<EmptyState icon={FolderTree} title="No categories yet" action={<Button variant="primary" onClick={() => open(null)}>Create category</Button>} />}
       />
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New category' : 'Edit category'} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New category' : 'Edit category'} onSubmit={save}>
         <div className="stack">
           <Field label="Name" error={form.errors.name} required><Input {...form.bind('name')} autoFocus /></Field>
           <Field label="Parent category" hint="Leave empty for a top-level category." error={form.errors.parentId}>
@@ -575,7 +572,7 @@ export function CategoriesPage() {
           <Field label="Sort order"><Input type="number" min="0" {...form.bind('sortOrder', { type: 'number' })} /></Field>
           <Switch checked={form.values.active} onChange={(value) => form.set('active', value)} label="Visible in storefront" />
         </div>
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }

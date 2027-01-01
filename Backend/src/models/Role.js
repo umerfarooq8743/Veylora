@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 const { isValidPermission } = require('../core/permissions/catalogue');
 
 const roleSchema = new mongoose.Schema(
@@ -21,4 +22,4 @@ const roleSchema = new mongoose.Schema(
 
 roleSchema.index({ businessId: 1, name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 
-module.exports = mongoose.models.Role || mongoose.model('Role', roleSchema);
+module.exports = defineModel('Role', roleSchema);

@@ -9,8 +9,7 @@
  * payments, CRM stats) and then moved through the real order workflow.
  * Existing users are never modified. Refuses to run with NODE_ENV=production.
  */
-const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
+require('../src/config/loadEnv').loadEnv();
 
 const mongoose = require('mongoose');
 const { User, Business, Branch, Membership, Category, Product, Order, Payment, CustomerProfile, Review, InventoryLevel, InventoryMovement, Coupon, CouponRedemption, Promotion } = require('../src/models');
@@ -94,7 +93,8 @@ const DISHES = [
   { key: 'limeSoda', chef: 'test', name: 'Fresh Lime Soda', category: 'drink', price: 250, rating: 4.0, photo: '1621263764928-df1444c5e859', description: 'Fresh lime with soda, sweet or salted.' },
 ];
 
-// [customer, days ago, hour, status, [[dishKey, qty], ...]]
+/** @typedef {[dishKey: string, quantity: number]} OrderLine */
+/** @type {Array<[customer: string, daysAgo: number, hour: number, status: string, lines: OrderLine[]]>} */
 const ORDERS = [
   ['test', 0, 12, 'pending', [['biryani', 2], ['margarita', 2]]],
   ['ali', 0, 13, 'pending', [['seekh', 1], ['fries', 1], ['shake', 1]]],
@@ -332,8 +332,9 @@ async function main() {
         await orders.transition({ business, isSystem: true }, owner, order._id, { status: next, note: 'Demo data' });
       }
       const at = daysAgo(days, hour);
-      await Order.updateOne({ _id: order._id }, { $set: { createdAt: at, 'statusHistory.$[].at': at, ...(status === 'completed' ? { completedAt: at } : {}) } });
-      await Payment.updateOne({ orderId: order._id }, { $set: { createdAt: at } });
+      // Mongoose drops the immutable `createdAt` from updates without an error; the driver keeps it.
+      await Order.collection.updateOne({ _id: order._id }, { $set: { createdAt: at, 'statusHistory.$[].at': at, ...(status === 'completed' ? { completedAt: at } : {}) } });
+      await Payment.collection.updateOne({ orderId: order._id }, { $set: { createdAt: at } });
       await CustomerProfile.updateOne({ businessId: business._id, customerId: user._id }, { $min: { firstOrderAt: at } });
       placed += 1;
     }

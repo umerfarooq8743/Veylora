@@ -1,46 +1,21 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
 import { useLocalStorage } from '../../hooks';
+import { addLine, EMPTY_CART, setLineQuantity, toRequestItems } from '../../utils/cart';
 
 const CartContext = createContext(null);
-const EMPTY = { business: null, items: [] };
-
-const lineKey = (item) => [item.productId, item.variantId || '', [...(item.options || [])].sort().join('.')].join(':');
 
 /**
- * Persistent cart (survives refreshes). Holds one business at a time because each order
- * belongs to one business. Only ids and quantities are trusted at checkout; `priceHint`
- * is for display before the server quote arrives.
+ * Persistent cart (survives refreshes, shared between tabs). The rules live in utils/cart.
+ * Only ids and quantities are trusted at checkout; `priceHint` is for display before the
+ * server quote arrives.
  */
 export function CartProvider({ children }) {
-  const [cart, setCart] = useLocalStorage('veylora.cart.v1', EMPTY);
+  const [cart, setCart] = useLocalStorage('veylora.cart.v1', EMPTY_CART);
 
-  const add = useCallback(
-    (business, item) => {
-      setCart((current) => {
-        const sameBusiness = current.business && current.business._id === business._id;
-        const base = sameBusiness ? current : { business, items: [] };
-        const key = lineKey(item);
-        const existing = base.items.find((line) => line.key === key);
-        const items = existing
-          ? base.items.map((line) => (line.key === key ? { ...line, quantity: Math.min(999, line.quantity + (item.quantity || 1)) } : line))
-          : [...base.items, { ...item, key, quantity: item.quantity || 1 }];
-        return { business: base.business, items };
-      });
-    },
-    [setCart]
-  );
-
-  const setQuantity = useCallback(
-    (key, quantity) =>
-      setCart((current) => ({
-        ...current,
-        items: quantity <= 0 ? current.items.filter((line) => line.key !== key) : current.items.map((line) => (line.key === key ? { ...line, quantity: Math.min(999, quantity) } : line))
-      })),
-    [setCart]
-  );
-
-  const remove = useCallback((key) => setCart((current) => ({ ...current, items: current.items.filter((line) => line.key !== key) })), [setCart]);
-  const clear = useCallback(() => setCart(EMPTY), [setCart]);
+  const add = useCallback((business, item) => setCart((current) => addLine(current, business, item)), [setCart]);
+  const setQuantity = useCallback((key, quantity) => setCart((current) => setLineQuantity(current, key, quantity)), [setCart]);
+  const remove = useCallback((key) => setCart((current) => setLineQuantity(current, key, 0)), [setCart]);
+  const clear = useCallback(() => setCart(EMPTY_CART), [setCart]);
 
   const value = useMemo(() => {
     const items = cart.items || [];
@@ -53,7 +28,7 @@ export function CartProvider({ children }) {
       remove,
       clear,
       /** Payload for /me/cart/quote and /me/checkout. */
-      toRequest: () => items.map((line) => ({ productId: line.productId, variantId: line.variantId || null, options: line.options || [], quantity: line.quantity }))
+      toRequest: () => toRequestItems(items)
     };
   }, [cart, add, setQuantity, remove, clear]);
 

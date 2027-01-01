@@ -88,6 +88,7 @@ function ownershipFilter(tenant, userId, action) {
 
 async function list(tenant, userId, query) {
   const { page, limit, q, sort, status, categoryId, featured, available, mine, includeArchived } = query;
+  /** @type {import('../../types').MongoFilter} */
   const filter = { businessId: tenant.businessId, deletedAt: null, ...searchFilter(q, ['name', 'sku', 'tags']) };
   if (status) filter.status = status;
   else if (!includeArchived) filter.status = { $ne: 'archived' };

@@ -10,10 +10,10 @@ export function Sparkline({ values = [], width = 120, height = 36 }) {
   const max = Math.max(...values);
   const min = Math.min(...values);
   const span = max - min || 1;
-  const x = (index) => (index / (values.length - 1)) * width;
+  const x = (index) => (index / (values.length - 1)) * (width - 4);
   const y = (value) => height - 3 - ((value - min) / span) * (height - 6);
-  const line = values.map((value, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(' ');
   const last = values.length - 1;
+  const line = values.map((value, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(' ');
   return (
     <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" focusable="false">
       <defs>
@@ -22,7 +22,7 @@ export function Sparkline({ values = [], width = 120, height = 36 }) {
           <stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${line} L${width},${height} L0,${height} Z`} fill={`url(#${gradientId})`} />
+      <path d={`${line} L${x(last)},${height} L0,${height} Z`} fill={`url(#${gradientId})`} />
       <path d={line} fill="none" stroke="var(--chart-1)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx={x(last)} cy={y(values[last])} r="3" fill="var(--chart-1)" stroke="var(--surface)" strokeWidth="2" />
     </svg>

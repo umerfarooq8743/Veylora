@@ -6,9 +6,11 @@ import { useAuth } from '../../app/providers/AuthProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
 import { useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Field, Input, Select, Textarea, useForm } from '../../components/ui/Field';
+import { ChoiceCard, Field, Input, Select, Textarea, useForm } from '../../components/ui/Field';
 import { Alert, Avatar, Badge, Card, EmptyState, PageHeader } from '../../components/ui/Display';
-import { BUSINESS_STATUS } from '../../constants/status';
+import { BUSINESS_STATUS_META } from '../../constants/status';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { BUSINESS_STATUS } from '../../constants/enums';
 
 const TYPE_ICONS = { home_chef: ChefHat, restaurant: UtensilsCrossed, cloud_kitchen: UtensilsCrossed, grocery: ShoppingBasket, retail: Store, marketplace: Package, services: Wrench, other: Building2 };
 const CURRENCIES = ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'INR'];
@@ -31,7 +33,7 @@ export function CreateBusinessPage() {
       const { phone, city, ...rest } = form.values;
       const business = await api.post('/businesses', { ...rest, contact: { phone }, address: { city } });
       await refresh();
-      toast.success(`${business.name} is ready`, business.status === 'pending' ? 'It will be visible to customers after approval.' : undefined);
+      toast.success(`${business.name} is ready`, business.status === BUSINESS_STATUS.PENDING ? 'It will be visible to customers after approval.' : undefined);
       navigate(`/app/${business._id}`, { replace: true });
     } catch (err) {
       if (!form.applyServerErrors(err)) setError(err);
@@ -46,17 +48,9 @@ export function CreateBusinessPage() {
       {error && <Alert tone="danger">{error.message}</Alert>}
       <form className="stack" onSubmit={submit}>
         <Card title="What kind of business is it?" subtitle="This sets sensible defaults for your catalog, order workflow and enabled modules.">
-          <div className="grid grid--auto" role="radiogroup" aria-label="Business type" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' }}>
+          <div className="grid grid--auto" role="radiogroup" aria-label="Business type" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))' }}>
             {(metadata?.businessTypes || [{ key: 'home_chef', label: 'Home chef' }]).map((type) => {
-              const Icon = TYPE_ICONS[type.key] || Building2;
-              const selected = form.values.type === type.key;
-              return (
-                <button key={type.key} type="button" role="radio" aria-checked={selected} className="card card--interactive" onClick={() => form.set('type', type.key)}
-                  style={{ padding: 'var(--space-4)', textAlign: 'left', borderColor: selected ? 'var(--brand)' : undefined, boxShadow: selected ? 'var(--ring)' : undefined }}>
-                  <Icon size={20} style={{ color: 'var(--brand)' }} />
-                  <strong style={{ display: 'block', marginTop: 8, fontSize: 'var(--text-sm)' }}>{type.label}</strong>
-                </button>
-              );
+              return <ChoiceCard key={type.key} name="type" icon={TYPE_ICONS[type.key] || Building2} title={type.label} checked={form.values.type === type.key} onChange={() => form.set('type', type.key)} />;
             })}
           </div>
         </Card>
@@ -97,7 +91,7 @@ export function WorkspacePicker() {
               <span style={{ textAlign: 'left', minWidth: 0 }}>
                 <strong className="truncate" style={{ display: 'block' }}>{membership.business.name}</strong>
                 <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{membership.role.replace(/_/g, ' ')}</span>{' '}
-                {membership.business.status !== 'active' && <Badge tone={BUSINESS_STATUS[membership.business.status]?.tone}>{BUSINESS_STATUS[membership.business.status]?.label}</Badge>}
+                {membership.business.status !== BUSINESS_STATUS.ACTIVE && <StatusBadge value={membership.business.status} meta={BUSINESS_STATUS_META} />}
               </span>
             </Button>
           ))}

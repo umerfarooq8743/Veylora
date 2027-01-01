@@ -1,9 +1,9 @@
 const express = require('express');
-const { Order, Notification, Favorite, Product } = require('../../models');
+const { Order, Notification, Favorite, Product, Business } = require('../../models');
 const realtime = require('../realtime/realtime');
 const { ok, created, noContent } = require('../../core/http/response');
 const { errors } = require('../../core/http/errors');
-const { validate, z, objectId, pagination, trimmed, requiredText, phone, boolish } = require('../../core/validation');
+const { validate, z, objectId, pagination, trimmed, requiredText, phone, boolish, patchOf } = require('../../core/validation');
 const { limiter } = require('../../core/middleware/security');
 const audit = require('../audit/audit.service');
 const checkout = require('../orders/checkout.service');
@@ -12,6 +12,8 @@ const reviews = require('../reviews/review.service');
 const notifications = require('../notifications/notification.service');
 const { avatarUpload } = require('../files/upload.routes');
 const { getWorkflow } = require('../../core/config/businessTypes');
+const { withStockFlags } = require('../catalog/stockFlags');
+const { BUSINESS_STATUS, FULFILLMENT_TYPE, PAYMENT_METHOD, PRODUCT_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const meta = (req) => ({ ip: req.ip || '', userAgent: String(req.get('user-agent') || '').slice(0, 300) });
 
@@ -40,7 +42,7 @@ const cartBody = z.object({
   couponCode: z.string().trim().max(30).optional().transform((value) => value || undefined),
   fulfillment: z
     .object({
-      type: z.enum(['delivery', 'pickup']),
+      type: z.enum(valuesOf(FULFILLMENT_TYPE)),
       zoneId: objectId.optional(),
       phone: z.union([phone, z.literal('')]).optional(),
       address: z.object({ line1: trimmed(300).default(''), area: trimmed(100).default(''), city: trimmed(100).default('') }).optional()
@@ -99,7 +101,7 @@ function buildMeRouter({ rateLimit = true } = {}) {
     return created(res, req.user.addresses);
   });
 
-  router.patch('/addresses/:addressId', validate({ params: z.object({ addressId: objectId }), body: address.partial() }), async (req, res) => {
+  router.patch('/addresses/:addressId', validate({ params: z.object({ addressId: objectId }), body: patchOf(address.shape) }), async (req, res) => {
     const item = req.user.addresses.id(req.valid.params.addressId);
     if (!item) throw errors.notFound('Address');
     if (req.valid.body.isDefault) req.user.addresses.forEach((other) => { other.isDefault = false; });
@@ -129,7 +131,7 @@ function buildMeRouter({ rateLimit = true } = {}) {
     limiter({ windowMinutes: 10, limit: 30, enabled: rateLimit }),
     validate({
       body: cartBody.extend({
-        paymentMethod: z.enum(['cod', 'cash', 'card']),
+        paymentMethod: z.enum(valuesOf(PAYMENT_METHOD)),
         notes: trimmed(1000).default(''),
         idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9-]{8,80}$/).optional()
       })
@@ -163,7 +165,8 @@ function buildMeRouter({ rateLimit = true } = {}) {
       .lean();
     if (!order) throw errors.notFound('Order');
     const workflow = getWorkflow(order.businessId);
-    return ok(res, { ...order, workflow: { statuses: workflow.statuses, transitions: workflow.transitions, deliveryOnly: workflow.deliveryOnly } });
+    const business = await Business.findById(order.businessId?._id).select('type settings').lean();
+    return ok(res, { ...order, canCancel: Boolean(business) && orders.canCustomerCancel(business, order), workflow: { statuses: workflow.statuses, transitions: workflow.transitions, deliveryOnly: workflow.deliveryOnly } });
   });
 
   router.post(
@@ -190,18 +193,18 @@ function buildMeRouter({ rateLimit = true } = {}) {
   // ----- Favorites (saved products) -----
   router.get('/favorites', async (req, res) => {
     const favorites = await Favorite.find({ userId: req.user._id }).sort({ createdAt: -1 }).limit(200).lean();
-    const products = await Product.find({ _id: { $in: favorites.map((favorite) => favorite.productId) }, status: 'published', deletedAt: null })
-      .select('businessId name slug description images price compareAtPrice variants optionGroups attributes rating trackInventory featured categoryId')
+    const products = await Product.find({ _id: { $in: favorites.map((favorite) => favorite.productId) }, status: PRODUCT_STATUS.PUBLISHED, deletedAt: null })
+      .select('businessId name slug description images price compareAtPrice available variants optionGroups attributes rating trackInventory featured categoryId')
       .populate('businessId', 'name slug currency locale status logoUrl')
       .populate('categoryId', 'name')
       .lean();
-    const visible = new Map(products.filter((product) => product.businessId?.status === 'active').map((product) => [String(product._id), product]));
-    const items = favorites.map((favorite) => visible.get(String(favorite.productId))).filter(Boolean).map((product) => ({ ...product, inStock: true }));
+    const visible = new Map(products.filter((product) => product.businessId?.status === BUSINESS_STATUS.ACTIVE).map((product) => [String(product._id), product]));
+    const items = await withStockFlags(favorites.map((favorite) => visible.get(String(favorite.productId))).filter(Boolean));
     return ok(res, { ids: favorites.map((favorite) => favorite.productId), items });
   });
 
   router.put('/favorites/:productId', validate({ params: z.object({ productId: objectId }) }), async (req, res) => {
-    const product = await Product.exists({ _id: req.valid.params.productId, status: 'published', deletedAt: null });
+    const product = await Product.exists({ _id: req.valid.params.productId, status: PRODUCT_STATUS.PUBLISHED, deletedAt: null });
     if (!product) throw errors.notFound('Product');
     await Favorite.updateOne({ userId: req.user._id, productId: req.valid.params.productId }, { $setOnInsert: { userId: req.user._id, productId: req.valid.params.productId } }, { upsert: true });
     return noContent(res);

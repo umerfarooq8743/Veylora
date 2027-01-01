@@ -37,6 +37,8 @@ export function FeedbackProvider({ children }) {
   const confirm = useCallback(
     (options) =>
       new Promise((resolve) => {
+        // A newer question replaces an open one, which counts as declined.
+        resolver.current?.(false);
         resolver.current = resolve;
         setConfirmState({ confirmLabel: 'Confirm', cancelLabel: 'Cancel', tone: 'primary', ...options });
       }),

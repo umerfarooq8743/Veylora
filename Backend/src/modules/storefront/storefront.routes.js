@@ -1,6 +1,6 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const { Business, Product, Category, Branch, Promotion, Review, InventoryLevel } = require('../../models');
+const { Business, Product, Category, Branch, Promotion, Review } = require('../../models');
 const { ok } = require('../../core/http/response');
 const { errors } = require('../../core/http/errors');
 const { validate, z, objectId, pagination, boolish, escapeRegex } = require('../../core/validation');
@@ -10,6 +10,7 @@ const { getBusinessType, BUSINESS_TYPE_KEYS } = require('../../core/config/busin
 const { enabledModules } = require('../../core/middleware/tenant');
 const { availableMethods } = require('../../integrations/payments');
 const { openStatus } = require('../../core/utils/hours');
+const { withStockFlags } = require('../catalog/stockFlags');
 
 /**
  * Public storefront API. Only active businesses and published, non-deleted products are
@@ -122,22 +123,12 @@ router.get('/products', validate({ query: productQuery }), async (req, res) => {
     Product.countDocuments(filter)
   ]);
 
-  // Stock flags (not exact counts) for tracked products at each business's default branch.
-  const tracked = items.filter((item) => item.trackInventory);
-  const stockMap = new Map();
-  if (tracked.length) {
-    const defaults = await Branch.find({ businessId: { $in: tracked.map((item) => item.businessId._id) }, isDefault: true }).select('_id businessId').lean();
-    const levels = await InventoryLevel.find({ productId: { $in: tracked.map((item) => item._id) }, branchId: { $in: defaults.map((branch) => branch._id) } }).lean();
-    levels.forEach((level) => stockMap.set(String(level.productId), level.onHand - level.reserved));
-  }
-
   return ok(
     res,
-    items.map((item) => ({
+    (await withStockFlags(items)).map((item) => ({
       ...item,
       chef: item.createdBy ? { _id: item.createdBy._id, name: item.createdBy.name } : null,
-      createdBy: undefined,
-      inStock: item.trackInventory ? (stockMap.get(String(item._id)) ?? 0) > 0 : true
+      createdBy: undefined
     })),
     { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) }
   );
@@ -152,8 +143,9 @@ router.get('/products/:productId', validate({ params: z.object({ productId: obje
     .lean();
   if (!product || product.businessId?.status !== 'active') throw errors.notFound('Product');
   const reviews = await Review.find({ productId: product._id, type: 'review', status: 'visible' }).sort({ createdAt: -1 }).limit(20).populate('customerId', 'name').select('rating comment createdAt response customerId').lean();
+  const [flagged] = await withStockFlags([product]);
   return ok(res, {
-    ...product,
+    ...flagged,
     chef: product.createdBy ? { _id: product.createdBy._id, name: product.createdBy.name } : null,
     createdBy: undefined,
     reviews: reviews.map((review) => ({ ...review, customer: { name: review.customerId?.name?.split(' ')[0] || 'Customer' }, customerId: undefined }))

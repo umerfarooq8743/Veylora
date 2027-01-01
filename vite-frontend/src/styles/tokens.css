@@ -5,36 +5,41 @@
 :root {
   /* Brand (overridable per business) */
   --brand: #5b4cf0;
-  --brand-hover: color-mix(in oklab, var(--brand) 88%, black);
-  --brand-soft: color-mix(in oklab, var(--brand) 12%, transparent);
-  --brand-softer: color-mix(in oklab, var(--brand) 6%, transparent);
   --brand-contrast: #ffffff;
   --accent: #f0a23b;
   --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
 
   /* Neutrals — light */
-  --bg: #f7f7fb;
+  --bg: #fafafc;
   --bg-elevated: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2f2f7;
+  --surface-2: #f3f3f7;
   --surface-3: #e9e9f1;
-  --border: #e4e4ec;
+  --border: #e6e6ed;
   --border-strong: #d2d2de;
   --text: #15151f;
   --text-2: #4a4a5c;
-  --text-3: #7a7a8c;
+  --text-3: #6b6b7b;
   --text-inverse: #ffffff;
   --overlay: rgb(15 15 25 / 0.45);
 
   /* Status */
-  --success: #12a150;
+  --success: #0b7a3b;
   --success-soft: color-mix(in oklab, var(--success) 13%, transparent);
-  --warning: #c27c0e;
+  --warning: #8f5300;
   --warning-soft: color-mix(in oklab, #f5a524 18%, transparent);
-  --danger: #dc3545;
+  --danger: #c4213a;
   --danger-soft: color-mix(in oklab, var(--danger) 12%, transparent);
-  --info: #1f7ae0;
+  --info: #1760b8;
   --info-soft: color-mix(in oklab, var(--info) 12%, transparent);
+
+  --star: #d98e04;
+
+  /* Ink: dark panels that stay dark in both themes */
+  --ink: #12121b;
+  --ink-line: rgb(255 255 255 / 0.14);
+  --on-ink: #ffffff;
+  --on-ink-2: rgb(255 255 255 / 0.72);
 
   /* Charts are single-series by design (one measure per chart, no dual axes).
      --chart-1 was validated (contrast >= 3:1, lightness band) on both surfaces. */
@@ -127,20 +132,36 @@
   --border-strong: #353544;
   --text: #ededf3;
   --text-2: #b4b4c4;
-  --text-3: #868699;
+  --text-3: #9292a5;
   --overlay: rgb(0 0 0 / 0.6);
-  --brand-hover: color-mix(in oklab, var(--brand) 82%, white);
-  --brand-soft: color-mix(in oklab, var(--brand) 22%, transparent);
-  --brand-softer: color-mix(in oklab, var(--brand) 11%, transparent);
   --success: #34c46e;
   --warning: #e9a23b;
   --danger: #f0616d;
-  --info: #4d9bf0;
+  --info: #6aaef5;
+  --star: #f0b03f;
+  --ink: #181822;
   --chart-1: color-mix(in oklab, var(--brand) 75%, white);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.5);
   --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / 0.65);
   color-scheme: dark;
+}
+
+/* Shades derived from --brand. [data-brand-preview] previews unsaved colours in Settings. */
+:root,
+[data-brand-preview] {
+  --brand-hover: color-mix(in oklab, var(--brand) 88%, black);
+  --brand-soft: color-mix(in oklab, var(--brand) 12%, transparent);
+  --brand-softer: color-mix(in oklab, var(--brand) 6%, transparent);
+  /* Brand-coloured text: dark enough on paper even for light brand colours. */
+  --brand-text: color-mix(in oklab, var(--brand) 86%, black);
+}
+[data-theme='dark'],
+[data-theme='dark'] [data-brand-preview] {
+  --brand-hover: color-mix(in oklab, var(--brand) 82%, white);
+  --brand-soft: color-mix(in oklab, var(--brand) 22%, transparent);
+  --brand-softer: color-mix(in oklab, var(--brand) 11%, transparent);
+  --brand-text: color-mix(in oklab, var(--brand) 52%, white);
 }
 
 [data-density='compact'] {

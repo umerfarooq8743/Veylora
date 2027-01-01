@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 const categorySchema = new mongoose.Schema(
   {
@@ -16,4 +17,4 @@ const categorySchema = new mongoose.Schema(
 categorySchema.index({ businessId: 1, slug: 1 }, { unique: true });
 categorySchema.index({ businessId: 1, parentId: 1, sortOrder: 1 });
 
-module.exports = mongoose.models.Category || mongoose.model('Category', categorySchema);
+module.exports = defineModel('Category', categorySchema);

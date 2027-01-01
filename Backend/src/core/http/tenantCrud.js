@@ -10,6 +10,7 @@ const audit = require('../../modules/audit/audit.service');
  * Builds a standard CRUD router for a tenant-owned resource. Every query is scoped with
  * `businessId: req.tenant.businessId`, so tenant isolation for these resources lives in
  * exactly one place. Hooks allow resource-specific rules without duplicating the plumbing.
+ * @param {import('../../types').CrudOptions} options
  */
 function tenantCrud({
   model,

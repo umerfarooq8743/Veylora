@@ -1,11 +1,12 @@
 const express = require('express');
 const { ok, created, noContent } = require('../../core/http/response');
-const { validate, z, objectId, email, pagination, requiredText, trimmed } = require('../../core/validation');
+const { validate, z, objectId, email, pagination, requiredText, trimmed, patchOf } = require('../../core/validation');
 const { requirePermission } = require('../../core/middleware/tenant');
 const { authenticate } = require('../../core/middleware/authenticate');
 const { isValidPermission, ASSIGNABLE_SYSTEM_ROLES } = require('../../core/permissions/catalogue');
 const audit = require('../audit/audit.service');
 const service = require('./team.service');
+const { MEMBER_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const roleAssignment = z
   .object({
@@ -27,7 +28,7 @@ const team = express.Router({ mergeParams: true });
 team.get(
   '/members',
   requirePermission('team.read', 'team.manage'),
-  validate({ query: pagination.extend({ status: z.enum(['invited', 'active', 'disabled']).optional() }) }),
+  validate({ query: pagination.extend({ status: z.enum(valuesOf(MEMBER_STATUS)).optional() }) }),
   async (req, res) => {
     const result = await service.listMembers(req.tenant, req.valid.query);
     return ok(res, result.items, result.meta);
@@ -78,7 +79,7 @@ team.post('/roles', requirePermission('roles.manage'), validate({ body: roleBody
 team.patch(
   '/roles/:roleId',
   requirePermission('roles.manage'),
-  validate({ params: z.object({ roleId: objectId }), body: roleBody.partial() }),
+  validate({ params: z.object({ roleId: objectId }), body: patchOf(roleBody.shape) }),
   async (req, res) => ok(res, await service.saveRole(req.tenant, req.valid.params.roleId, req.valid.body, audit.contextFromRequest(req)))
 );
 

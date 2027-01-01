@@ -1,17 +1,20 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
-import { Compass, Home, ShoppingBag, ShoppingCart, UserRound } from 'lucide-react';
+import { ArrowRight, Compass, Home, ShoppingBag, ShoppingCart, UserRound } from 'lucide-react';
 import { useAuth } from '../app/providers/AuthProvider';
 import { useCart } from '../app/providers/CartProvider';
 import { BrandMark, NotificationCenter, UserMenu, ThemeMenuItems } from '../components/navigation/Navigation';
 import { Button } from '../components/ui/Button';
 import { Menu } from '../components/ui/Display';
 import { Sun } from 'lucide-react';
+import { loginPath } from '../utils/navigation';
 
 /** Customer-facing shell: storefront header, footer and mobile tab bar. */
 export function StoreLayout() {
   const { isAuthenticated, status } = useAuth();
   const cart = useCart();
   const location = useLocation();
+  const accountLink = (path) => (isAuthenticated ? path : loginPath({ pathname: path }));
+  const browsing = location.pathname === '/' || location.pathname === '/saved' || location.pathname.startsWith('/store/');
 
   return (
     <>
@@ -28,7 +31,7 @@ export function StoreLayout() {
           <div className="store-header__actions">
             <Link to="/cart" className="btn btn--ghost btn--icon icon-btn-badge" aria-label={`Cart, ${cart.count} item${cart.count === 1 ? '' : 's'}`}>
               <ShoppingCart />
-              {cart.count > 0 && <span className="dot" style={{ background: 'var(--brand)' }}>{cart.count > 9 ? '9+' : cart.count}</span>}
+              {cart.count > 0 && <span className="dot dot--brand">{cart.count > 9 ? '9+' : cart.count}</span>}
             </Link>
             {isAuthenticated ? (
               <>
@@ -40,7 +43,7 @@ export function StoreLayout() {
                 <Menu label="Appearance" trigger={({ toggle, props }) => <Button variant="ghost" iconOnly icon={Sun} onClick={toggle} aria-label="Appearance" {...props} />}>
                   <ThemeMenuItems />
                 </Menu>
-                <Button variant="ghost" to={`/login?next=${encodeURIComponent(location.pathname)}`} className="desktop-only">Sign in</Button>
+                <Button variant="ghost" to={loginPath(location)} className="desktop-only">Sign in</Button>
                 <Button variant="primary" to="/register">Get started</Button>
               </>
             ) : null}
@@ -62,12 +65,20 @@ export function StoreLayout() {
         </div>
       </footer>
 
+      {browsing && cart.count > 0 && (
+        <Link to="/cart" className="cart-bar">
+          <span className="cart-bar__count">{cart.count}</span>
+          <span className="truncate">View cart · {cart.business.name}</span>
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+
       <nav className="tabbar" aria-label="Primary">
         <NavLink to="/" end><Home /><span>Home</span></NavLink>
         <NavLink to="/businesses"><Compass /><span>Explore</span></NavLink>
         <NavLink to="/cart"><ShoppingCart /><span>Cart</span>{cart.count > 0 && <span className="count">{cart.count}</span>}</NavLink>
-        <NavLink to={isAuthenticated ? '/orders' : '/login'}><ShoppingBag /><span>Orders</span></NavLink>
-        <NavLink to={isAuthenticated ? '/account' : '/login'}><UserRound /><span>Account</span></NavLink>
+        <NavLink to={accountLink('/orders')}><ShoppingBag /><span>Orders</span></NavLink>
+        <NavLink to={accountLink('/account')}><UserRound /><span>Account</span></NavLink>
       </nav>
     </>
   );

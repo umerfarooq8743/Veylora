@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useAction } from '../../hooks';
 import { cx } from '../../utils/format';
+import { Button } from './Button';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -81,6 +83,35 @@ export function Dialog({ open, onClose, title, description, children, footer, si
       </div>
     </div>,
     document.body
+  );
+}
+
+/**
+ * Dialog around a form: Enter submits, the submit button shows progress and can't be
+ * pressed twice. `onSubmit` may be async and reports its own errors.
+ */
+export function FormDialog({ onSubmit, onClose, submitLabel = 'Save', submitVariant = 'primary', cancelLabel = 'Cancel', disabled, children, ...dialog }) {
+  const formId = useId();
+  const { run, pending } = useAction(onSubmit);
+  const submit = (event) => {
+    event.preventDefault();
+    // Dialogs are portals: without this, a surrounding page form would be submitted too.
+    event.stopPropagation();
+    if (!pending && !disabled) run();
+  };
+  return (
+    <Dialog
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{cancelLabel}</Button>
+          <Button type="submit" form={formId} variant={submitVariant} loading={pending} disabled={disabled}>{submitLabel}</Button>
+        </>
+      }
+      {...dialog}
+    >
+      <form id={formId} onSubmit={submit} noValidate>{children}</form>
+    </Dialog>
   );
 }
 

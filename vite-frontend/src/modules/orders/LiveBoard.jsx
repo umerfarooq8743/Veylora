@@ -9,25 +9,10 @@ import { useInterval, useLocalStorage, useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui/Display';
 import { orderStatusMeta } from '../../constants/status';
+import { FULFILLMENT_TYPE } from '../../constants/enums';
 import { cx } from '../../utils/format';
+import { formatElapsed, minutesSince, nextStatus } from '../../utils/workflow';
 
-/** First forward transition for an order (skips cancel and delivery-only steps for pickup). */
-export function nextStatus(workflow, order) {
-  const options = workflow?.transitions?.[order.status] || [];
-  return options.find((status) => status !== 'cancelled' && !(workflow.deliveryOnly?.includes(status) && order.fulfillment?.type !== 'delivery')) || null;
-}
-
-/** Minutes since a timestamp. */
-export function minutesSince(value, now = Date.now()) {
-  return Math.max(0, Math.floor((now - new Date(value).getTime()) / 60000));
-}
-
-/** "12 min", "3h 05m", "2d 4h". */
-export function formatElapsed(minutes) {
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
-  return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`;
-}
 
 function playChime() {
   try {
@@ -62,7 +47,7 @@ function OrderTicket({ order, workflow, money, canAdvance, onAdvance, pending, n
       </header>
       <div className="ticket__customer">
         <strong className="truncate">{order.customer?.name}</strong>
-        <Badge>{order.fulfillment?.type === 'delivery' ? <><Truck />Delivery</> : <><Store />Pickup</>}</Badge>
+        <Badge>{order.fulfillment?.type === FULFILLMENT_TYPE.DELIVERY ? <><Truck />Delivery</> : <><Store />Pickup</>}</Badge>
       </div>
       <ul className="ticket__items list-plain">
         {order.items.slice(0, 6).map((item) => (

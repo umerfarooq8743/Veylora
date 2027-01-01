@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Ban, CheckCircle2, Mail, Phone, Users, Repeat, Star } from 'lucide-react';
 import { api } from '../../api/client';
 import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
-import { useDebounced, useListParams, useQuery } from '../../hooks';
+import { useListParams, useQuery, useSearchField } from '../../hooks';
 import { Button } from '../../components/ui/Button';
 import { Field, TagInput, Textarea } from '../../components/ui/Field';
 import { Avatar, Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, Tabs } from '../../components/ui/Display';
 import { DataTable } from '../../components/tables/DataTable';
-import { orderStatusMeta } from '../../constants/status';
+import { OrderStatusBadge } from '../../components/feedback/StatusBadge';
 import { formatRelative } from '../../utils/format';
+import { CUSTOMER_STATUS } from '../../constants/enums';
 
 export function CustomersPage() {
   const ws = useWorkspace();
@@ -18,12 +19,7 @@ export function CustomersPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [params, update] = useListParams(searchParams, setSearchParams, { sort: '-lastOrderAt' });
-  const [search, setSearch] = useState(params.q);
-  const debounced = useDebounced(search, 300);
-  useEffect(() => {
-    if (debounced !== params.q) update({ q: debounced });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
+  const [search, setSearch] = useSearchField(params.q, (q) => update({ q }));
   const query = { page: params.page, limit: params.limit, q: params.q || undefined, sort: params.sort, segment: params.segment || undefined };
   const { data, loading, error, reload } = useQuery((signal) => api.list(`/businesses/${ws.businessId}/customers`, query, { signal }), [JSON.stringify(query)]);
 
@@ -44,7 +40,7 @@ export function CustomersPage() {
           { key: 'totalSpent', header: 'Total spent', sortable: true, align: 'right', render: (customer) => <strong className="tabular">{ws.money(customer.totalSpent)}</strong> },
           { key: 'aov', header: 'Avg. order', align: 'right', render: (customer) => <span className="tabular">{ws.money(customer.averageOrderValue)}</span> },
           { key: 'lastOrderAt', header: 'Last order', sortable: true, render: (customer) => (customer.lastOrderAt ? formatRelative(customer.lastOrderAt) : '—') },
-          { key: 'flags', header: 'Segment', render: (customer) => <span className="row" style={{ gap: 4 }}>{customer.isRepeat && <Badge tone="accent"><Repeat />Repeat</Badge>}{customer.status === 'blocked' && <Badge tone="danger">Blocked</Badge>}{customer.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</span> },
+          { key: 'flags', header: 'Segment', render: (customer) => <span className="row" style={{ gap: 4 }}>{customer.isRepeat && <Badge tone="accent"><Repeat />Repeat</Badge>}{customer.status === CUSTOMER_STATUS.BLOCKED && <Badge tone="danger">Blocked</Badge>}{customer.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</span> },
           { key: 'loyaltyPoints', header: 'Points', defaultHidden: !ws.settings?.customers?.loyaltyEnabled, align: 'right' }
         ]}
         rows={data?.items || []}
@@ -71,11 +67,11 @@ export function CustomerDetailPage() {
   const ws = useWorkspace();
   const toast = useToast();
   const navigate = useNavigate();
-  const { data, loading, error, reload, setData } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/customers/${customerId}`, null, { signal }), [customerId]);
+  const { data, error, reload, setData } = useQuery((signal) => api.get(`/businesses/${ws.businessId}/customers/${customerId}`, null, { signal }), [customerId], { keepPrevious: false });
   const [note, setNote] = useState('');
 
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (loading || !data) return <Skeleton height={400} />;
+  if (!data) return <Skeleton height={400} />;
   const canEdit = ws.can('customers.update');
   const save = async (body, message) => {
     try {
@@ -92,9 +88,9 @@ export function CustomerDetailPage() {
         breadcrumbs={[{ label: 'Customers', to: `${ws.base}/customers` }, { label: data.name }]}
         title={data.name}
         description={<span className="row" style={{ gap: 12 }}>{data.email && <span className="row" style={{ gap: 4 }}><Mail size={14} />{data.email}</span>}{data.phone && <a href={`tel:${data.phone}`} className="row" style={{ gap: 4 }}><Phone size={14} />{data.phone}</a>}</span>}
-        actions={canEdit && (data.status === 'blocked'
-          ? <Button icon={CheckCircle2} onClick={() => save({ status: 'active' }, 'Customer unblocked')}>Unblock</Button>
-          : <Button variant="danger" icon={Ban} onClick={() => save({ status: 'blocked' }, 'Customer blocked')}>Block ordering</Button>)}
+        actions={canEdit && (data.status === CUSTOMER_STATUS.BLOCKED
+          ? <Button icon={CheckCircle2} onClick={() => save({ status: CUSTOMER_STATUS.ACTIVE }, 'Customer unblocked')}>Unblock</Button>
+          : <Button variant="danger" icon={Ban} onClick={() => save({ status: CUSTOMER_STATUS.BLOCKED }, 'Customer blocked')}>Block ordering</Button>)}
       />
       <div className="grid grid--4">
         <StatCard label="Orders" value={data.orderCount} />
@@ -110,12 +106,11 @@ export function CustomerDetailPage() {
                 <thead><tr><th>Order</th><th>Date</th><th>Status</th><th className="col-num">Total</th></tr></thead>
                 <tbody>
                   {data.orders.map((order) => {
-                    const status = orderStatusMeta(order.status, ws.workflow);
                     return (
                       <tr key={order._id} data-clickable="true" onClick={() => navigate(`${ws.base}/orders/${order._id}`)}>
-                        <td><strong>{order.orderNumber}</strong></td>
+                        <td><Link to={`${ws.base}/orders/${order._id}`} className="strong-link">{order.orderNumber}</Link></td>
                         <td>{ws.date(order.createdAt)}</td>
-                        <td><Badge tone={status.tone} dot>{status.label}</Badge></td>
+                        <td><OrderStatusBadge status={order.status} workflow={ws.workflow} /></td>
                         <td className="col-num">{ws.money(order.pricing.total)}</td>
                       </tr>
                     );

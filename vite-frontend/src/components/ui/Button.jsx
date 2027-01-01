@@ -18,7 +18,8 @@ export const Button = forwardRef(function Button(
       {IconRight && !loading && <IconRight aria-hidden="true" />}
     </>
   );
-  if (to) {
+  // A link can't be disabled, so a disabled or busy one is shown as a button.
+  if (to && !disabled && !loading) {
     return (
       <Link ref={ref} to={to} className={classes} {...props}>
         {content}
