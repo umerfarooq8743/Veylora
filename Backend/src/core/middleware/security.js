@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { errors } = require('../http/errors');
 const { logger } = require('../logger');
 
@@ -55,7 +55,7 @@ function limiter({ windowMinutes, limit, keyByEmail = false, enabled = true }) {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => {
-      const ip = rateLimit.ipKeyGenerator(req.ip || '');
+      const ip = ipKeyGenerator(req.ip || '');
       const email = keyByEmail && typeof req.body?.email === 'string' ? req.body.email.toLowerCase().slice(0, 254) : '';
       return email ? `${ip}:${email}` : ip;
     },

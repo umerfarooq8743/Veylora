@@ -27,6 +27,7 @@ export function setSessionExpiredHandler(handler) {
 }
 
 export class ApiError extends Error {
+  /** @param {{ status?: number, code?: string, message?: string, details?: Array<{ path: string, message: string }> }} [options] */
   constructor({ status = 0, code = 'NETWORK_ERROR', message = 'Network error. Check your connection.', details } = {}) {
     super(message);
     this.name = 'ApiError';
@@ -54,10 +55,12 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+/** Tabs share one refresh cookie, so only one tab refreshes at a time where the browser supports locks. */
+const oneTabAtATime = (task) => (navigator.locks ? navigator.locks.request('veylora-refresh', task) : task());
+
 export async function refreshSession() {
   if (!refreshPromise) {
-    refreshPromise = http
-      .post('/auth/refresh', null, { _skipAuthRefresh: true })
+    refreshPromise = oneTabAtATime(() => http.post('/auth/refresh', null, /** @type {import('axios').AxiosRequestConfig} */ ({ _skipAuthRefresh: true })))
       .then((response) => {
         tokenStore.set(response.data.data.accessToken);
         return response.data.data;

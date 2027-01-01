@@ -105,21 +105,31 @@ async function login({ email, password }, meta) {
 }
 
 /**
- * Rotates the refresh token. Presenting an already-rotated token revokes the session
- * (refresh token reuse detection).
+ * How long a just-replaced refresh token still works. Reloading the page cancels a refresh
+ * after the server rotated the token but before the browser stored the new one.
+ */
+const ROTATION_GRACE_MS = 10_000;
+const MAX_RETIRED_TOKENS = 10;
+
+/**
+ * Rotates the refresh token. Presenting an already-rotated token after the grace period
+ * revokes the session (refresh token reuse detection).
  */
 async function refresh(rawToken, meta) {
   const [sessionId, secret] = String(rawToken || '').split('.');
   if (!sessionId || !secret || !/^[a-f\d]{24}$/i.test(sessionId)) throw errors.unauthorized('Session expired.', 'SESSION_INVALID');
 
-  const session = await Session.findById(sessionId).select('+refreshTokenHash +previousTokenHash');
+  const session = await Session.findById(sessionId).select('+refreshTokenHash +retiredTokenHashes');
   if (!session || session.revokedAt || session.expiresAt <= new Date()) {
     throw errors.unauthorized('Session expired.', 'SESSION_INVALID');
   }
 
   const presented = hashToken(secret);
-  if (presented !== session.refreshTokenHash) {
-    if (presented === session.previousTokenHash) {
+  const isCurrent = presented === session.refreshTokenHash;
+  const isRetired = !isCurrent && session.retiredTokenHashes.includes(presented);
+  const inGrace = isRetired && session.rotatedAt && Date.now() - session.rotatedAt.getTime() < ROTATION_GRACE_MS;
+  if (!isCurrent && !inGrace) {
+    if (isRetired) {
       session.revokedAt = new Date();
       session.revokedReason = 'refresh_token_reuse';
       await session.save();
@@ -135,11 +145,15 @@ async function refresh(rawToken, meta) {
   if (!user || user.status !== 'active') throw errors.unauthorized('This account is not active.', 'ACCOUNT_INACTIVE');
 
   const nextSecret = randomToken(32);
-  session.previousTokenHash = session.refreshTokenHash;
-  session.refreshTokenHash = hashToken(nextSecret);
-  session.lastUsedAt = new Date();
-  session.ip = meta.ip;
-  await session.save();
+  const now = new Date();
+  // Within the grace period the window is not extended, so an old token cannot be kept alive.
+  const retired = inGrace ? [...session.retiredTokenHashes, session.refreshTokenHash].slice(-MAX_RETIRED_TOKENS) : [session.refreshTokenHash];
+  const { modifiedCount } = await Session.updateOne(
+    { _id: session._id, refreshTokenHash: session.refreshTokenHash, revokedAt: null },
+    { refreshTokenHash: hashToken(nextSecret), retiredTokenHashes: retired, lastUsedAt: now, ip: meta.ip, ...(inGrace ? {} : { rotatedAt: now }) }
+  );
+  // Another request rotated the token first; the one presented here is now in its grace period.
+  if (!modifiedCount) return refresh(rawToken, meta);
 
   return {
     user,
@@ -152,7 +166,12 @@ async function revokeSession(userId, sessionId, reason = 'logout') {
   await Session.updateOne({ _id: sessionId, userId, revokedAt: null }, { revokedAt: new Date(), revokedReason: reason });
 }
 
+/**
+ * @param {unknown} userId
+ * @param {{ except?: unknown, reason?: string }} [options] `except` keeps one session signed in.
+ */
 async function revokeAllSessions(userId, { except, reason = 'logout_all' } = {}) {
+  /** @type {import('../../types').MongoFilter} */
   const filter = { userId, revokedAt: null };
   if (except) filter._id = { $ne: except };
   await Session.updateMany(filter, { revokedAt: new Date(), revokedReason: reason });
@@ -218,7 +237,7 @@ async function verifyEmail(token) {
   const user = await User.findOneAndUpdate(
     { emailVerifyTokenHash: hashToken(token), emailVerifyExpires: { $gt: new Date() } },
     { $set: { emailVerifiedAt: new Date() }, $unset: { emailVerifyTokenHash: 1, emailVerifyExpires: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!user) throw errors.badRequest('This verification link is invalid or has expired.');
   return user;

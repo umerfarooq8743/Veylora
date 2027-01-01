@@ -39,7 +39,13 @@ export function ThemeMenuItems() {
 export function UserMenu() {
   const { user, memberships, isPlatformAdmin, logout } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   if (!user) return null;
+  const signOut = async () => {
+    const ended = await logout();
+    navigate('/login');
+    if (!ended) toast.error('Signed out on this screen only', 'The server could not be reached. Sign in and out again to end the session everywhere.');
+  };
   return (
     <Menu
       label="Account menu"
@@ -63,16 +69,7 @@ export function UserMenu() {
       <div className="menu__sep" />
       <ThemeMenuItems />
       <div className="menu__sep" />
-      <MenuItem
-        icon={LogOut}
-        danger
-        onClick={async () => {
-          await logout();
-          navigate('/login');
-        }}
-      >
-        Sign out
-      </MenuItem>
+      <MenuItem icon={LogOut} danger onClick={signOut}>Sign out</MenuItem>
     </Menu>
   );
 }

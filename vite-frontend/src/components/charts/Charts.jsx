@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Segmented } from '../ui/Field';
 import { BarChart3, Table2 } from 'lucide-react';
+import { useElementWidth } from '../../hooks';
 
 /*
  * Lightweight SVG charts following the Veylora chart spec:
@@ -63,6 +64,28 @@ function DataTableView({ data, xLabel, yLabel, formatX, formatY }) {
 }
 
 const MARGIN = { top: 12, right: 12, bottom: 28, left: 44 };
+const AXIS_TEXT = { fontSize: 11, fill: 'var(--text-3)' };
+
+/** Drawing area in real pixels, so axis text keeps its size on phones and narrow cards. */
+function useChartArea(height) {
+  const [ref, width] = useElementWidth(640);
+  return { ref, width, innerW: Math.max(1, width - MARGIN.left - MARGIN.right), innerH: height - MARGIN.top - MARGIN.bottom };
+}
+
+/** Whether point `i` gets a date label: as many as fit, always including the last one. */
+function hasLabel(i, count, innerW) {
+  const step = Math.max(1, Math.ceil(count / Math.max(2, Math.floor(innerW / 84))));
+  return i === count - 1 || (i % step === 0 && (count - 1 - i) * (innerW / count) >= 48);
+}
+
+function ValueAxis({ ticks, y, width }) {
+  return ticks.map((tick) => (
+    <g key={tick}>
+      <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth="1" />
+      <text x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="tabular" {...AXIS_TEXT}>{compact(tick)}</text>
+    </g>
+  ));
+}
 
 function useHover(count) {
   const [index, setIndex] = useState(null);
@@ -76,12 +99,10 @@ function useHover(count) {
 }
 
 /** Single-series area/line chart for change over time. data: [{ x, y }] */
-export function AreaChart({ data, title, height = 240, xLabel = 'Date', yLabel = 'Value', formatX = (x) => x, formatY = compact, tickEvery }) {
+export function AreaChart({ data, title, height = 240, xLabel = 'Date', yLabel = 'Value', formatX = (x) => x, formatY = compact }) {
   const gradientId = useId();
-  const ref = useRef(null);
-  const width = 640;
-  const innerW = width - MARGIN.left - MARGIN.right;
-  const innerH = height - MARGIN.top - MARGIN.bottom;
+  const svgRef = useRef(null);
+  const { ref, width, innerW, innerH } = useChartArea(height);
   const max = Math.max(0, ...data.map((point) => point.y));
   const ticks = niceTicks(max);
   const top = ticks[ticks.length - 1] || 1;
@@ -89,22 +110,21 @@ export function AreaChart({ data, title, height = 240, xLabel = 'Date', yLabel =
   const y = (value) => MARGIN.top + innerH - (value / top) * innerH;
   const { index, setIndex, onKeyDown } = useHover(data.length);
 
-  const path = useMemo(() => data.map((point, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(point.y).toFixed(1)}`).join(' '), [data, top]); // eslint-disable-line react-hooks/exhaustive-deps
+  const path = useMemo(() => data.map((point, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(point.y).toFixed(1)}`).join(' '), [data, top, innerW, innerH]); // eslint-disable-line react-hooks/exhaustive-deps
   const area = data.length ? `${path} L${x(data.length - 1)},${MARGIN.top + innerH} L${x(0)},${MARGIN.top + innerH} Z` : '';
-  const labelStep = tickEvery || Math.max(1, Math.ceil(data.length / 6));
   const last = data.length - 1;
 
   const handleMove = (event) => {
-    const rect = ref.current.getBoundingClientRect();
+    const rect = svgRef.current.getBoundingClientRect();
     const relative = ((event.clientX - rect.left) / rect.width) * width - MARGIN.left;
     setIndex(Math.max(0, Math.min(last, Math.round((relative / innerW) * last))));
   };
 
   return (
     <ChartFrame title={title} table={<DataTableView data={data} xLabel={xLabel} yLabel={yLabel} formatX={formatX} formatY={formatY} />} height={height}>
-      <div className="chart" style={{ aspectRatio: `${width} / ${height}` }}>
+      <div className="chart" ref={ref} style={{ height }}>
         <svg
-          ref={ref}
+          ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label={`${title}. Use left and right arrow keys to inspect values.`}
@@ -121,15 +141,10 @@ export function AreaChart({ data, title, height = 240, xLabel = 'Date', yLabel =
               <stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0.02" />
             </linearGradient>
           </defs>
-          {ticks.map((tick) => (
-            <g key={tick}>
-              <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth="1" />
-              <text x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" fontSize="11" fill="var(--text-3)" className="tabular">{compact(tick)}</text>
-            </g>
-          ))}
+          <ValueAxis ticks={ticks} y={y} width={width} />
           {data.map((point, i) =>
-            i % labelStep === 0 || i === last ? (
-              <text key={point.x} x={x(i)} y={height - 8} textAnchor={i === 0 ? 'start' : i === last ? 'end' : 'middle'} fontSize="11" fill="var(--text-3)">{formatX(point.x, true)}</text>
+            hasLabel(i, data.length, innerW) ? (
+              <text key={point.x} x={x(i)} y={height - 8} textAnchor={i === last ? 'end' : i === 0 ? 'start' : 'middle'} {...AXIS_TEXT}>{formatX(point.x, true)}</text>
             ) : null
           )}
           {data.length > 0 && (
@@ -159,10 +174,7 @@ export function AreaChart({ data, title, height = 240, xLabel = 'Date', yLabel =
 
 /** Single-series column chart for counts per period. */
 export function ColumnChart({ data, title, height = 220, xLabel = 'Date', yLabel = 'Count', formatX = (x) => x, formatY = compact, integer = true }) {
-  const ref = useRef(null);
-  const width = 640;
-  const innerW = width - MARGIN.left - MARGIN.right;
-  const innerH = height - MARGIN.top - MARGIN.bottom;
+  const { ref, width, innerW, innerH } = useChartArea(height);
   const max = Math.max(0, ...data.map((point) => point.y));
   const ticks = niceTicks(max, 4, integer);
   const top = ticks[ticks.length - 1] || 1;
@@ -170,19 +182,13 @@ export function ColumnChart({ data, title, height = 220, xLabel = 'Date', yLabel
   const barW = Math.max(2, Math.min(24, band - 2));
   const y = (value) => MARGIN.top + innerH - (value / top) * innerH;
   const { index, setIndex, onKeyDown } = useHover(data.length);
-  const labelStep = Math.max(1, Math.ceil(data.length / 6));
   const radius = Math.min(4, barW / 2);
 
   return (
     <ChartFrame title={title} table={<DataTableView data={data} xLabel={xLabel} yLabel={yLabel} formatX={formatX} formatY={formatY} />} height={height}>
-      <div className="chart" style={{ aspectRatio: `${width} / ${height}` }}>
-        <svg ref={ref} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. Use left and right arrow keys to inspect values.`} tabIndex={0} onKeyDown={onKeyDown} onPointerLeave={() => setIndex(null)} onBlur={() => setIndex(null)}>
-          {ticks.map((tick) => (
-            <g key={tick}>
-              <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth="1" />
-              <text x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" fontSize="11" fill="var(--text-3)" className="tabular">{compact(tick)}</text>
-            </g>
-          ))}
+      <div className="chart" ref={ref} style={{ height }}>
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. Use left and right arrow keys to inspect values.`} tabIndex={0} onKeyDown={onKeyDown} onPointerLeave={() => setIndex(null)} onBlur={() => setIndex(null)}>
+          <ValueAxis ticks={ticks} y={y} width={width} />
           {data.map((point, i) => {
             const cx = MARGIN.left + band * i + band / 2;
             const h = Math.max(0, MARGIN.top + innerH - y(point.y));
@@ -194,8 +200,8 @@ export function ColumnChart({ data, title, height = 220, xLabel = 'Date', yLabel
               <g key={point.x} onPointerEnter={() => setIndex(i)}>
                 <rect x={MARGIN.left + band * i} y={MARGIN.top} width={band} height={innerH} fill="transparent" />
                 {d && <path d={d} fill="var(--chart-1)" opacity={index === null || index === i ? 1 : 0.45} />}
-                {(i % labelStep === 0 || i === data.length - 1) && (
-                  <text x={cx} y={height - 8} textAnchor="middle" fontSize="11" fill="var(--text-3)">{formatX(point.x, true)}</text>
+                {hasLabel(i, data.length, innerW) && (
+                  <text x={cx} y={height - 8} textAnchor="middle" {...AXIS_TEXT}>{formatX(point.x, true)}</text>
                 )}
               </g>
             );

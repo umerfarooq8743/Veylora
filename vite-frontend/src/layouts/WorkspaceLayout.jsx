@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, Menu as MenuIcon, MoreHorizontal, Package, PanelLeftClose, PanelLeftOpen, Search, Truck, Plus } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from '../app/providers/WorkspaceProvider';
-import { brandStyle } from '../app/providers/ThemeProvider';
+import { useBusinessTheme } from '../app/providers/ThemeProvider';
 import { WORKSPACE_NAV, PLATFORM_NAV, isNavItemVisible } from '../constants/navigation';
 import { BrandMark, BusinessSwitcher, NotificationCenter, UserMenu } from '../components/navigation/Navigation';
 import { CommandPalette } from '../components/navigation/CommandPalette';
@@ -12,6 +12,7 @@ import { Alert, Avatar, ErrorState, PageLoader } from '../components/ui/Display'
 import { useAuth } from '../app/providers/AuthProvider';
 import { Select } from '../components/ui/Field';
 import { useHotkey, useLocalStorage } from '../hooks';
+import { BUSINESS_STATUS } from '../constants/enums';
 
 function SidebarNav({ sections, onNavigate }) {
   return (
@@ -32,7 +33,7 @@ function SidebarNav({ sections, onNavigate }) {
 }
 
 /** Generic application shell used by the business workspace and the platform console. */
-export function AppShell({ sections, switcher, topbarExtra, searchEndpoint, searchActions, recentKey, tabs, children, style, dir }) {
+export function AppShell({ sections, switcher, topbarExtra, searchEndpoint, searchActions, recentKey, tabs, children, dir }) {
   const [collapsed, setCollapsed] = useLocalStorage('veylora.sidebar.collapsed', false);
   const { user } = useAuth();
   const [drawer, setDrawer] = useState(false);
@@ -42,7 +43,7 @@ export function AppShell({ sections, switcher, topbarExtra, searchEndpoint, sear
   useHotkey('/', () => setPalette(true));
 
   return (
-    <div className="shell" data-collapsed={collapsed} style={style} dir={dir}>
+    <div className="shell" data-collapsed={collapsed} dir={dir}>
       <a href="#main" className="skip-link">Skip to content</a>
       <aside className="sidebar" aria-label="Sidebar">
         <div className="sidebar__top">{collapsed ? <BrandMark to="/app" /> : switcher || <BrandMark />}</div>
@@ -108,6 +109,7 @@ function WorkspaceShell() {
   const workspace = useWorkspace();
   const navigate = useNavigate();
   const { business, loading, error, can, hasModule, base, branches, branchId, setBranchId, labels, role } = workspace;
+  useBusinessTheme(workspace.settings?.appearance);
 
   const sections = useMemo(
     () =>
@@ -144,7 +146,6 @@ function WorkspaceShell() {
     { label: 'More', key: 'more', icon: MoreHorizontal, onClick: () => {} }
   ].filter(Boolean);
 
-  const appearance = workspace.settings?.appearance;
   return (
     <AppShell
       sections={sections}
@@ -153,7 +154,6 @@ function WorkspaceShell() {
       searchActions={searchActions}
       recentKey={business._id}
       tabs={tabs}
-      style={brandStyle(appearance)}
       dir={workspace.direction}
       topbarExtra={
         branches.length > 1 ? (
@@ -166,18 +166,18 @@ function WorkspaceShell() {
         ) : null
       }
     >
-      <div data-radius={appearance?.radius} data-density={appearance?.density} style={{ display: 'contents' }}>
-        {business.status !== 'active' && (
+      <>
+        {business.status !== BUSINESS_STATUS.ACTIVE && (
           <div style={{ marginBottom: 'var(--space-4)' }}>
-            <Alert tone={business.status === 'suspended' ? 'danger' : 'warning'} title={business.status === 'suspended' ? 'This business is suspended' : 'Awaiting platform approval'}>
-              {business.status === 'suspended'
+            <Alert tone={business.status === BUSINESS_STATUS.SUSPENDED ? 'danger' : 'warning'} title={business.status === BUSINESS_STATUS.SUSPENDED ? 'This business is suspended' : 'Awaiting platform approval'}>
+              {business.status === BUSINESS_STATUS.SUSPENDED
                 ? business.statusReason || 'Contact the platform administrator to restore access.'
                 : 'Your business is pending approval. You can set it up, but it is hidden from customers until approved.'}
             </Alert>
           </div>
         )}
         <Outlet />
-      </div>
+      </>
     </AppShell>
   );
 }

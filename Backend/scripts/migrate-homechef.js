@@ -18,8 +18,7 @@
  * Nothing is deleted except legacy order documents, which are replaced by migrated ones
  * only after the backup succeeded and the replacement orders were written.
  */
-const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
+require('../src/config/loadEnv').loadEnv();
 const mongoose = require('mongoose');
 
 const { Business, Branch, Membership, Category, Product, Order, Payment, Review, CustomerProfile } = require('../src/models');

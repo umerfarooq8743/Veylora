@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { getBusinessType } = require('../config/businessTypes');
+const { ORDER_STATUS, PAYMENT_METHOD, valuesOf } = require('../constants/enums');
 
 /**
  * Business settings registry. Each section owns a zod schema and defaults.
@@ -14,7 +15,7 @@ const dayHours = z.object({
   closed: z.boolean()
 });
 
-const PAYMENT_METHODS = ['cod', 'cash', 'card'];
+const PAYMENT_METHODS = valuesOf(PAYMENT_METHOD);
 
 const sections = {
   general: {
@@ -58,7 +59,7 @@ const sections = {
       autoConfirm: false,
       numberPrefix: 'ORD',
       minimumOrderAmount: 0,
-      customerCancellableStatuses: ['pending'],
+      customerCancellableStatuses: [ORDER_STATUS.PENDING],
       requireCustomerPhone: true
     })
   },
@@ -101,7 +102,7 @@ const sections = {
       paymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1, 'Enable at least one payment method'),
       invoiceFooter: z.string().trim().max(500)
     }),
-    defaults: () => ({ invoicePrefix: 'INV', paymentMethods: ['cod'], invoiceFooter: '' })
+    defaults: () => ({ invoicePrefix: 'INV', paymentMethods: [PAYMENT_METHOD.COD], invoiceFooter: '' })
   },
   notifications: {
     label: 'Notifications',

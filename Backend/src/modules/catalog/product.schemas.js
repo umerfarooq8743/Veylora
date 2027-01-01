@@ -1,4 +1,5 @@
 const { z, trimmed, requiredText, optionalObjectId, money, objectId, boolish, pagination, patchOf } = require('../../core/validation');
+const { PRODUCT_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const imageUrl = z.string().trim().max(500).regex(/^(https?:\/\/|\/uploads\/)/, 'Must be an http(s) URL or an uploaded file');
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
@@ -30,7 +31,7 @@ const productShape = {
   price: money,
   compareAtPrice: money.nullable().optional().default(null),
   sku: trimmed(60).default(''),
-  status: z.enum(['draft', 'published', 'archived']).default('draft'),
+  status: z.enum(valuesOf(PRODUCT_STATUS)).default('draft'),
   available: z.boolean().default(true),
   featured: z.boolean().default(false),
   tags: z.array(z.string().trim().toLowerCase().min(1).max(40)).max(30).default([]),
@@ -57,7 +58,7 @@ const createProductSchema = z.object({
 const updateProductSchema = patchOf(productShape);
 
 const listProductsQuery = pagination.extend({
-  status: z.enum(['draft', 'published', 'archived']).optional(),
+  status: z.enum(valuesOf(PRODUCT_STATUS)).optional(),
   categoryId: objectId.optional(),
   featured: boolish.optional(),
   available: boolish.optional(),

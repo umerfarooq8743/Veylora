@@ -4,6 +4,7 @@
   "vitest": { "configFile": "vitest.unit.config.js", "related": false },
   "mutate": [
     "src/modules/orders/pricing.js",
+    "src/modules/payments/payment.rules.js",
     "src/core/utils/csv.js",
     "src/core/utils/money.js"
   ],
@@ -11,6 +12,6 @@
   "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
   "htmlReporter": { "fileName": "reports/mutation/index.html" },
   "thresholds": { "high": 90, "low": 80, "break": 75 },
-  "concurrency": 4,
+  "concurrency": 2,
   "timeoutMS": 20000
 }

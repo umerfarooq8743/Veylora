@@ -7,9 +7,10 @@ import { useAuth } from '../../app/providers/AuthProvider';
 import { useToast } from '../../app/providers/FeedbackProvider';
 import { useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Checkbox, Field, Input, Segmented, Select, Switch, Textarea } from '../../components/ui/Field';
+import { Checkbox, Field, FileInput, Input, Segmented, Select, Switch, Textarea } from '../../components/ui/Field';
 import { Alert, Avatar, Card, PageHeader, Skeleton } from '../../components/ui/Display';
-import { PAYMENT_METHOD } from '../../constants/status';
+import { PAYMENT_METHOD_LABEL } from '../../constants/status';
+import { brandVars } from '../../utils/brand';
 
 const SECTIONS = [
   { key: 'business', label: 'Business profile', icon: Building2, permission: 'business.update' },
@@ -183,8 +184,8 @@ function BusinessProfile() {
         <div className="stack">
           <div className="row">
             <Avatar name={values.name} src={values.logoUrl} size="lg" square />
-            <label className="btn btn--secondary btn--sm">Upload logo<input type="file" accept="image/*" hidden onChange={(event) => upload(event.target.files?.[0], 'logo')} /></label>
-            <label className="btn btn--secondary btn--sm">Upload cover<input type="file" accept="image/*" hidden onChange={(event) => upload(event.target.files?.[0], 'cover')} /></label>
+            <label className="btn btn--secondary btn--sm">Upload logo<FileInput accept="image/*" onFile={(file) => upload(file, 'logo')} /></label>
+            <label className="btn btn--secondary btn--sm">Upload cover<FileInput accept="image/*" onFile={(file) => upload(file, 'cover')} /></label>
           </div>
           <div className="form-grid">
             <Field label="Business name" error={errors.name} required><Input value={values.name} onChange={(event) => set('name', event.target.value)} /></Field>
@@ -343,7 +344,7 @@ export function SettingsPage() {
                 </div>
                 <Field label="Corner style"><Segmented label="Corner style" value={values.radius} onChange={(value) => set('radius', value)} options={[{ value: 'sharp', label: 'Sharp' }, { value: 'soft', label: 'Soft' }, { value: 'round', label: 'Round' }]} /></Field>
                 <Field label="Density"><Segmented label="Density" value={values.density} onChange={(value) => set('density', value)} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} /></Field>
-                <div className="card card--pad" style={{ '--brand': values.primaryColor, '--accent': values.accentColor }} data-radius={values.radius}>
+                <div className="card card--pad" style={brandVars(values)} data-brand-preview data-radius={values.radius}>
                   <div className="row"><Button variant="primary">Primary button</Button><Button variant="soft">Soft button</Button><span className="badge badge--accent">Badge</span></div>
                 </div>
               </>
@@ -361,7 +362,7 @@ export function SettingsPage() {
               <>
                 <Field label="Payment methods" error={errors.paymentMethods}>
                   <div className="stack stack--sm">
-                    {Object.entries(PAYMENT_METHOD).map(([key, label]) => (
+                    {Object.entries(PAYMENT_METHOD_LABEL).map(([key, label]) => (
                       <Checkbox key={key} checked={values.paymentMethods.includes(key)} onChange={(checked) => set('paymentMethods', checked ? [...values.paymentMethods, key] : values.paymentMethods.filter((item) => item !== key))} label={key === 'card' ? `${label}${stripe && !stripe.configured ? ' — not available until a card provider is configured' : ''}` : label} />
                     ))}
                   </div>
@@ -425,7 +426,7 @@ export function SettingsPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)', gap: 'var(--space-6)' }} className="settings-layout">
         <nav className="desktop-only" aria-label="Settings sections" style={{ display: 'flex', flexDirection: 'column', gap: 2, position: 'sticky', top: 80, alignSelf: 'start' }}>
           {visible.map((item) => (
-            <button key={item.key} type="button" className={`sidebar__link ${current === item.key ? 'active' : ''}`} style={{ border: 0, textAlign: 'left' }} onClick={() => navigate(`${ws.base}/settings/${item.key}`)} aria-current={current === item.key ? 'page' : undefined}>
+            <button key={item.key} type="button" className={`sidebar__link ${current === item.key ? 'active' : ''}`} onClick={() => navigate(`${ws.base}/settings/${item.key}`)} aria-current={current === item.key ? 'page' : undefined}>
               <item.icon aria-hidden="true" />{item.label}
             </button>
           ))}

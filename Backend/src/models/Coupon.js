@@ -1,11 +1,13 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { COUPON_TYPE, REDEMPTION_STATUS, valuesOf } = require('../core/constants/enums');
 
 const couponSchema = new mongoose.Schema(
   {
     businessId: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true },
     code: { type: String, required: true, uppercase: true, trim: true, maxlength: 30 },
     description: { type: String, trim: true, maxlength: 300, default: '' },
-    type: { type: String, enum: ['percentage', 'fixed'], required: true },
+    type: { type: String, enum: valuesOf(COUPON_TYPE), required: true },
     value: { type: Number, required: true, min: 0 },
     maxDiscount: { type: Number, min: 0, default: null },
     minimumOrderAmount: { type: Number, min: 0, default: 0 },
@@ -30,7 +32,7 @@ const redemptionSchema = new mongoose.Schema(
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
     discount: { type: Number, min: 0, default: 0 },
-    status: { type: String, enum: ['active', 'void'], default: 'active' }
+    status: { type: String, enum: valuesOf(REDEMPTION_STATUS), default: 'active' }
   },
   { timestamps: true }
 );
@@ -38,7 +40,7 @@ const redemptionSchema = new mongoose.Schema(
 redemptionSchema.index({ couponId: 1, customerId: 1, status: 1 });
 redemptionSchema.index({ orderId: 1 }, { unique: true, partialFilterExpression: { orderId: { $type: 'objectId' } } });
 
-const Coupon = mongoose.models.Coupon || mongoose.model('Coupon', couponSchema);
-const CouponRedemption = mongoose.models.CouponRedemption || mongoose.model('CouponRedemption', redemptionSchema);
+const Coupon = defineModel('Coupon', couponSchema);
+const CouponRedemption = defineModel('CouponRedemption', redemptionSchema);
 
 module.exports = { Coupon, CouponRedemption };

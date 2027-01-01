@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useMediaQuery } from '../../hooks';
+import { brandVars } from '../../utils/brand';
 
 const ThemeContext = createContext(null);
 const STORAGE_KEY = 'veylora.theme';
@@ -38,8 +39,24 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-/** Applies a business's appearance settings (brand colours, radius, density) to an element. */
-export function brandStyle(appearance) {
-  if (!appearance) return undefined;
-  return { '--brand': appearance.primaryColor, '--accent': appearance.accentColor };
+/**
+ * Applies a business's appearance (colours, corners, density) to the whole page while the
+ * calling component is mounted. It is set on <html> so derived shades and portalled
+ * dialogs, menus and drawers follow the business too.
+ */
+export function useBusinessTheme(appearance) {
+  const key = JSON.stringify(appearance ? [appearance.primaryColor, appearance.accentColor, appearance.radius, appearance.density] : null);
+  useEffect(() => {
+    const [primaryColor, accentColor, radius, density] = JSON.parse(key) || [];
+    const root = document.documentElement;
+    const vars = brandVars({ primaryColor, accentColor }) || {};
+    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value));
+    if (radius) root.dataset.radius = radius;
+    if (density) root.dataset.density = density;
+    return () => {
+      Object.keys(vars).forEach((name) => root.style.removeProperty(name));
+      delete root.dataset.radius;
+      delete root.dataset.density;
+    };
+  }, [key]);
 }

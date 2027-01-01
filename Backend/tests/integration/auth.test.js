@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const h = require('../helpers');
-const { User, AuditLog } = require('../../src/models');
+const { User, Session, AuditLog } = require('../../src/models');
 const { hashToken } = require('../../src/modules/auth/tokens');
 
 const CLIENT = { 'X-Veylora-Client': 'web' };
@@ -90,6 +90,36 @@ describe('tokens and sessions', () => {
     expect(res.body.error.code).toBe('TOKEN_EXPIRED');
   });
 
+  it('stays signed in when a reload loses the new refresh token', async () => {
+    const user = await h.registerUser();
+    const first = refreshCookie({ headers: { 'set-cookie': user.cookie } });
+    const refresh = (cookie) => h.api().post('/api/auth/refresh').set('Cookie', cookie).set(CLIENT);
+    expect((await refresh(first)).status).toBe(200);
+    expect((await refresh(first)).status).toBe(200);
+    const last = await refresh(first);
+    expect(last.status).toBe(200);
+    expect((await refresh(refreshCookie(last))).status).toBe(200);
+  });
+
+  it('accepts refreshes from several tabs at the same moment', async () => {
+    const user = await h.registerUser();
+    const first = refreshCookie({ headers: { 'set-cookie': user.cookie } });
+    const results = await Promise.all(Array.from({ length: 4 }, () => h.api().post('/api/auth/refresh').set('Cookie', first).set(CLIENT)));
+    expect(results.map((res) => res.status)).toEqual([200, 200, 200, 200]);
+    for (const res of results) expect((await h.api().get('/api/auth/me').set(h.auth(res.body.data.accessToken))).status).toBe(200);
+  });
+
+  it('a retry does not extend the grace period', async () => {
+    const user = await h.registerUser();
+    const first = refreshCookie({ headers: { 'set-cookie': user.cookie } });
+    const refresh = (cookie) => h.api().post('/api/auth/refresh').set('Cookie', cookie).set(CLIENT);
+    await refresh(first);
+    const startedAt = new Date(Date.now() - 9_000);
+    await Session.updateMany({}, { rotatedAt: startedAt });
+    expect((await refresh(first)).status).toBe(200);
+    expect((await Session.findOne().lean()).rotatedAt).toEqual(startedAt);
+  });
+
   it('rotates refresh tokens and revokes the session on reuse', async () => {
     const user = await h.registerUser();
     const first = user.cookie.find((cookie) => cookie.startsWith('vl_rt=')).split(';')[0];
@@ -98,6 +128,7 @@ describe('tokens and sessions', () => {
     const second = refreshCookie(rotated);
     expect(second).not.toBe(first);
 
+    await Session.updateMany({}, { rotatedAt: new Date(Date.now() - 11_000) });
     const reuse = await h.api().post('/api/auth/refresh').set('Cookie', first).set(CLIENT);
     expect(reuse.status).toBe(401);
     // The whole session is revoked, so even the newest token stops working.

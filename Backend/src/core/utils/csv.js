@@ -1,6 +1,6 @@
 /**
  * Minimal RFC 4180 CSV utilities.
- * - Export neutralises spreadsheet formula injection (=, +, -, @, tab, CR prefixes).
+ * - Export neutralises spreadsheet formula injection (cells starting with =, +, -, "at", tab or CR).
  * - Import parser handles quoted fields, escaped quotes and CRLF line endings.
  */
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;

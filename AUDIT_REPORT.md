@@ -1,6 +1,6 @@
 # Veylora (formerly HomeChef) — Audit Report
 
-> First audit: 2026-11-21 (HomeChef) · Updated: 2026-11-22 (after the Veylora transformation)
+> First audit: 2026-11-21 (HomeChef) · Updated: 2026-11-22 (after the Veylora transformation) and 2027-01-01 (premium UI, centralisation and type checking)
 > Scope: all source in `Backend/` and `vite-frontend/`, dependencies, runtime behaviour (API tests on MongoDB, real-browser E2E, manual screenshots), UI/UX and accessibility, and the HomeChef data migration.
 > Companion document: [DOCUMENTATION.md](DOCUMENTATION.md).
 
@@ -18,7 +18,7 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Errors | Raw error objects returned | Standard envelope; no stacks or database errors | ✅ Resolved |
 | Validation | Ad hoc | zod everywhere; operator-injection guard | ✅ Strong |
 | Dependencies | Critical and high advisories in both apps | Production: 0 vulnerabilities in both | ✅ Clean |
-| Tests | 6 unit tests | 165 backend + 28 frontend + 14-step E2E + 95.1% mutation score | ✅ Strong |
+| Tests | 6 unit tests | 196 backend + 158 frontend + 14-step E2E + 95.7% mutation score + type checks | ✅ Strong |
 | UI/UX | Basic pages, desktop-first | Premium design system, light/dark, mobile-first, accessible | ✅ Strong |
 
 **Residual risk:** low for the current scope (COD/cash commerce, single API instance). The open items in §9 are integrations (email, card payments, maps) and scaling infrastructure. They are not defects in the shipped behaviour.
@@ -46,7 +46,7 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Control | Verified by |
 |---|---|
 | Invalid, forged, `alg:none` and expired JWTs rejected | `core.test.js › tokens`, `auth.test.js › rejects missing, malformed…` |
-| Refresh rotation and reuse detection | `auth.test.js › rotates refresh tokens and revokes the session on reuse` |
+| Refresh rotation and reuse detection | `auth.test.js › rotates refresh tokens and revokes the session on reuse`. A replaced token is accepted for 10 seconds (see §4): someone holding a stolen token could use it in that window, and its later use is still detected |
 | CSRF header on cookie endpoints | `auth.test.js › requires the client header` |
 | Logout, disable and password change take effect immediately | `auth.test.js` session tests |
 | Lockout and login rate limiting | `locks the account after repeated failures`; `limits repeated login attempts`; also seen live (HTTP 429 after repeated demo logins) |
@@ -82,6 +82,13 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Old seeder produced future timestamps | "Placed in 10 hours" | Seeder clamps; local demo data corrected |
 | Redeclared `tone` variable in `StatCard` (premium pass) | Dev server crash overlay | Renamed; build and tests re-run |
 | Glass buttons unreadable in dark mode (premium pass) | Low contrast | Specific overrides; re-verified by screenshot |
+| Reloading a page while it was still loading signed the user out (2027-01-01) | The cancelled refresh looked like a stolen token, so the session was revoked | 10-second grace period for the replaced token, atomic rotation, one refresh at a time across tabs |
+| "Set exact count" with an empty box saved zero stock (2027-01-01) | Product shown as sold out | Save is disabled until a count is entered |
+| Refunds sent at the same moment could exceed the amount paid (2027-01-01) | Wrong payment records | Refund rules in one pure module, applied with an atomic conditional update |
+| Business colours changed only some elements; white text on light colours was unreadable (2027-01-01) | Inconsistent branding, low contrast | `useBusinessTheme`, derived shades, automatic text colour |
+| Chart labels shrank with the chart (2027-01-01) | Unreadable on phones | Charts are drawn at their real width |
+| Large amounts broke across two lines in the key figures (2027-01-01) | "Rs 9,15 / 0" on the dashboard | Amounts never wrap; the sparkline shrinks instead |
+| Demo orders were all dated today (2027-01-01) | Mongoose drops changes to `createdAt` without an error | The seeder writes the date through the driver |
 
 ## 5. Code quality and architecture
 
@@ -91,15 +98,17 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | Duplication | Generic `tenantCrud` for plain resources; one pricing engine shared by quote, checkout and migration; one `DataTable` for all lists |
 | Configuration | Validated environment; settings registry with schemas and defaults; business-type registry for verticals |
 | Consistency | Standard response envelope and error codes; URL-synced list state; shared form and feedback patterns |
-| Lint | 0 errors. 30 warnings remain, all advisory React Compiler rules (`refs`, `set-state-in-effect`) and fast-refresh export notices on provider files; reviewed and accepted |
-| Tests | 97 unit + 68 integration (backend), 28 frontend, 14-step E2E, mutation 95.1% |
+| Single sources | Enums shared by models, schemas and services; the web copy is checked against the API by a contract test; labels, payment actions, cart rules, workflow helpers and brand colours each live in one module |
+| Types | `tsc` checks the JavaScript through JSDoc in both packages: 0 errors. In the web app this covers shared logic, not the `.jsx` components |
+| Lint | 0 errors. 29 warnings remain, all advisory React Compiler rules (`refs`, `set-state-in-effect`) and fast-refresh export notices on provider files; reviewed and accepted |
+| Tests | 113 unit + 83 integration (backend), 158 frontend, 14-step E2E, mutation 95.7% |
 | Data integrity | Atomic conditional updates with compensation (no multi-document transactions required); snapshots on orders; soft deletes for products; immutable audit |
 
 ## 6. UI/UX, accessibility and responsive audit
 
 | Area | Finding | Status |
 |---|---|---|
-| Visual design | Premium token-based system: gradient brand, ambient glows, depth, custom "V" logo, per-name colour avatars and covers | ✅ |
+| Visual design | Premium token-based "ink and paper" system: one brand colour, hairlines, large product photos, custom "V" logo, muted per-name avatars and covers | ✅ |
 | Themes | Light, dark, system; no flash on load; per-business brand colours, radius and density | ✅ |
 | Information design | Welcome banner with live task chips; KPI tiles with comparison and sparklines; setup checklist from real data; order progress stepper | ✅ |
 | States | Loading skeletons, empty states with actions, error with retry, access-denied, offline/timeout messages | ✅ |
@@ -125,7 +134,7 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 
 | Scope | Result |
 |---|---|
-| Backend production (`npm audit --omit=dev`) | 0 vulnerabilities |
+| Backend production (`npm audit --omit=dev`) | 0 vulnerabilities. On 2027-01-01 this showed 2 critical entries (MongoDB driver, Mongoose); the driver fix exists only from version 7.9, so Mongoose was upgraded from 8 to 9 and the full suite re-run |
 | Frontend (full) | 0 vulnerabilities |
 | Backend dev tooling | 5 moderate advisories inside Stryker's own dependencies (`minimatch`, `qs` via `typed-rest-client`); no non-breaking fix; not installed in production |
 | CI | Fails on high-severity production advisories |
@@ -144,7 +153,22 @@ HomeChef was a single-marketplace prototype with three critical security flaws: 
 | R7 | No live delivery tracking | Certain | Low | Status-based tracking with honest copy | Maps/courier integration |
 | R8 | English-only UI text | Certain | Low | RTL and formatting ready | i18n catalogue (Urdu) |
 
-## 10. Verification results (2026-11-22)
+## 10. Verification results
+
+### 10.1 2027-01-01
+
+| Check | Result |
+|---|---|
+| Backend tests | 196 / 196 passed (113 unit, 83 integration) on Mongoose 9 |
+| Frontend tests | 158 / 158 passed |
+| Type checks | 0 errors in both packages |
+| Lint / build | 0 errors, 29 warnings / pass |
+| Mutation testing | 95.7% of 558 mutants (pricing 95.7%, payment rules 100%, CSV 93.5%, money 100%) |
+| E2E (Chrome, production build, separate in-memory database) | 14 / 14 steps, 0 console errors, no overflow at 9 widths |
+| Visual review | Screenshots of storefront, product, cart, checkout, orders, dashboard, board, products, settings and sign-in; desktop and 390 px, light and dark |
+| `npm audit --omit=dev` | 0 vulnerabilities in both apps |
+
+### 10.2 2026-11-22
 
 | Check | Result |
 |---|---|

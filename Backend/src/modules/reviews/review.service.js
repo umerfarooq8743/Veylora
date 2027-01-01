@@ -29,7 +29,7 @@ async function upsertReview(user, { productId, rating, comment }, meta) {
   const review = await Review.findOneAndUpdate(
     { productId: product._id, customerId: user._id, type: 'review' },
     { $set: { businessId: product.businessId, orderId: order._id, rating, comment, status: 'visible' } },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
   );
   await refreshProductRating(product._id);
   await audit.record({ actorId: user._id, actorName: user.name, businessId: product.businessId, ...meta }, { action: 'review.submitted', resourceType: 'review', resourceId: review._id, after: { productId, rating } });

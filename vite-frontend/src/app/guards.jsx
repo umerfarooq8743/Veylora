@@ -3,13 +3,14 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './providers/AuthProvider';
 import { useWorkspace } from './providers/WorkspaceProvider';
 import { AccessDenied, PageLoader } from '../components/ui/Display';
+import { loginPath, safeNextPath } from '../utils/navigation';
 
 /** UX-only route protection. The API independently enforces every rule. */
 export function RequireAuth({ children }) {
   const { status } = useAuth();
   const location = useLocation();
   if (status === 'loading') return <div className="content"><PageLoader /></div>;
-  if (status !== 'authenticated') return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  if (status !== 'authenticated') return <Navigate to={loginPath(location)} replace />;
   return children;
 }
 
@@ -23,11 +24,7 @@ export function RequireGuest({ children }) {
     if (statusOnArrival === null && status !== 'loading') setStatusOnArrival(status);
   }, [status, statusOnArrival]);
   if (status === 'loading' || statusOnArrival === null) return null;
-  if (statusOnArrival === 'authenticated') {
-    const next = new URLSearchParams(location.search).get('next');
-    return <Navigate to={next && next.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />;
-  }
-  return children;
+  return statusOnArrival === 'authenticated' ? <Navigate to={safeNextPath(location.search) || '/'} replace /> : children;
 }
 
 export function RequirePlatformAdmin({ children }) {

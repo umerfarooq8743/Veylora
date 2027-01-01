@@ -6,12 +6,15 @@ import { useWorkspace } from '../../app/providers/WorkspaceProvider';
 import { useToast, useConfirm } from '../../app/providers/FeedbackProvider';
 import { useListParams, useQuery } from '../../hooks';
 import { Button } from '../../components/ui/Button';
-import { Field, Input, Select, Switch, Textarea, useForm } from '../../components/ui/Field';
+import { Field, Input, Select, Switch, Textarea, useForm, metaOptions } from '../../components/ui/Field';
 import { Alert, Badge, EmptyState, PageHeader, StatCard, Tabs } from '../../components/ui/Display';
-import { Dialog } from '../../components/ui/Dialog';
+import { FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
-import { PAYMENT_METHOD, PAYMENT_STATUS } from '../../constants/status';
+import { PAYMENT_ACTION_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_META } from '../../constants/status';
+import { paymentActions } from '../../utils/payments';
 import { formatRelative, toDateInput } from '../../utils/format';
+import { StatusBadge } from '../../components/feedback/StatusBadge';
+import { COUPON_TYPE, PAYMENT_EVENT } from '../../constants/enums';
 
 export function PaymentsPage() {
   const ws = useWorkspace();
@@ -19,7 +22,7 @@ export function PaymentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [params, update] = useListParams(searchParams, setSearchParams, { sort: '-createdAt' });
   const [active, setActive] = useState(null);
-  const [form, setForm] = useState({ type: 'paid', amount: '', reference: '', note: '' });
+  const [form, setForm] = useState({ type: PAYMENT_EVENT.NOTE, amount: '', reference: '', note: '' });
   const query = { page: params.page, limit: params.limit, sort: params.sort, status: params.status || undefined, method: params.method || undefined };
   const { data, loading, error, reload } = useQuery((signal) => api.list(`/businesses/${ws.businessId}/payments`, query, { signal }), [JSON.stringify(query)]);
   const summary = useQuery((signal) => api.get(`/businesses/${ws.businessId}/payments/summary`, null, { signal }), [data]);
@@ -51,11 +54,11 @@ export function PaymentsPage() {
         columns={[
           { key: 'reference', header: 'Order', mobile: 'title', render: (payment) => <strong>{payment.reference}</strong> },
           { key: 'customer', header: 'Customer', render: (payment) => payment.customerId?.name || '—' },
-          { key: 'method', header: 'Method', render: (payment) => PAYMENT_METHOD[payment.method] },
-          { key: 'status', header: 'Status', sortable: true, render: (payment) => <Badge tone={PAYMENT_STATUS[payment.status]?.tone}>{PAYMENT_STATUS[payment.status]?.label}</Badge> },
+          { key: 'method', header: 'Method', render: (payment) => PAYMENT_METHOD_LABEL[payment.method] },
+          { key: 'status', header: 'Status', sortable: true, render: (payment) => <StatusBadge value={payment.status} meta={PAYMENT_STATUS_META} /> },
           { key: 'amount', header: 'Amount', sortable: true, align: 'right', render: (payment) => <span className="tabular">{ws.money(payment.amount)}{payment.refundedAmount > 0 && <span className="subtle"> (−{ws.money(payment.refundedAmount)})</span>}</span> },
           { key: 'createdAt', header: 'Date', sortable: true, render: (payment) => ws.date(payment.createdAt) },
-          { key: 'actions', header: '', render: (payment) => ws.can('payments.update') && <Button size="sm" onClick={() => { setActive(payment); setForm({ type: payment.status === 'pending' ? 'paid' : 'refund', amount: '', reference: '', note: '' }); }}>Record</Button> }
+          { key: 'actions', header: '', render: (payment) => ws.can('payments.update') && <Button size="sm" onClick={() => { setActive(payment); setForm({ type: paymentActions(payment.status)[0], amount: '', reference: '', note: '' }); }}>Record</Button> }
         ]}
         rows={data?.items || []}
         meta={data?.meta}
@@ -69,28 +72,24 @@ export function PaymentsPage() {
           <>
             <Select value={params.status || ''} onChange={(event) => update({ status: event.target.value })} aria-label="Status" style={{ width: 'auto' }}>
               <option value="">All statuses</option>
-              {Object.entries(PAYMENT_STATUS).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+              {metaOptions(PAYMENT_STATUS_META)}
             </Select>
             <Select value={params.method || ''} onChange={(event) => update({ method: event.target.value })} aria-label="Method" style={{ width: 'auto' }}>
               <option value="">All methods</option>
-              {Object.entries(PAYMENT_METHOD).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           </>
         }
         empty={<EmptyState icon={CreditCard} title="No payments yet" description="A payment record is created for every order." />}
       />
-      <Dialog open={Boolean(active)} onClose={() => setActive(null)} title={`Payment ${active?.reference || ''}`} description={active && `${ws.money(active.amount)} · ${PAYMENT_STATUS[active.status]?.label}`}
-        footer={<><Button onClick={() => setActive(null)}>Cancel</Button><Button variant="primary" onClick={submit}>Save</Button></>}>
+      <FormDialog open={Boolean(active)} onClose={() => setActive(null)} title={`Payment ${active?.reference || ''}`} description={active && `${ws.money(active.amount)} · ${PAYMENT_STATUS_META[active.status]?.label}`} onSubmit={submit}>
         <div className="stack">
           <Field label="Action">
             <Select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>
-              {['pending', 'failed'].includes(active?.status) && <option value="paid">Mark as paid</option>}
-              {active?.status === 'pending' && <option value="failed">Mark as failed</option>}
-              {['paid', 'partially_refunded'].includes(active?.status) && <option value="refund">Record refund</option>}
-              <option value="note">Add note</option>
+              {active && paymentActions(active.status).map((action) => <option key={action} value={action}>{PAYMENT_ACTION_LABEL[action]}</option>)}
             </Select>
           </Field>
-          {form.type === 'refund' && <Field label="Refund amount" hint={`Up to ${ws.money((active?.amount || 0) - (active?.refundedAmount || 0))}. Leave empty for a full refund.`}><Input type="number" min="0" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></Field>}
+          {form.type === PAYMENT_EVENT.REFUND && <Field label="Refund amount" hint={`Up to ${ws.money((active?.amount || 0) - (active?.refundedAmount || 0))}. Leave empty for a full refund.`}><Input type="number" min="0" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></Field>}
           <Field label="Reference"><Input value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="Receipt or transaction number" /></Field>
           <Field label="Note"><Input value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></Field>
           {active?.events?.length > 0 && (
@@ -99,12 +98,12 @@ export function PaymentsPage() {
             </ol>
           )}
         </div>
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }
 
-const EMPTY_COUPON = { code: '', description: '', type: 'percentage', value: 10, maxDiscount: '', minimumOrderAmount: 0, startsAt: '', expiresAt: '', usageLimit: '', perCustomerLimit: 1, active: true };
+const EMPTY_COUPON = { code: '', description: '', type: COUPON_TYPE.PERCENTAGE, value: 10, maxDiscount: '', minimumOrderAmount: 0, startsAt: '', expiresAt: '', usageLimit: '', perCustomerLimit: 1, active: true };
 
 export function CouponsPage() {
   const ws = useWorkspace();
@@ -147,7 +146,7 @@ export function CouponsPage() {
       toast.fromError(err, 'Could not delete');
     }
   };
-  const describe = (coupon) => (coupon.type === 'percentage' ? `${coupon.value}% off${coupon.maxDiscount ? ` (max ${ws.money(coupon.maxDiscount)})` : ''}` : `${ws.money(coupon.value)} off`);
+  const describe = (coupon) => (coupon.type === COUPON_TYPE.PERCENTAGE ? `${coupon.value}% off${coupon.maxDiscount ? ` (max ${ws.money(coupon.maxDiscount)})` : ''}` : `${ws.money(coupon.value)} off`);
   const expired = (coupon) => coupon.expiresAt && new Date(coupon.expiresAt) < new Date();
 
   return (
@@ -172,12 +171,12 @@ export function CouponsPage() {
         onPage={setPage}
         empty={<EmptyState icon={TicketPercent} title="No coupons yet" description="Create a code customers can apply at checkout." action={<Button variant="primary" onClick={() => open(null)}>Create coupon</Button>} />}
       />
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New coupon' : `Edit ${editing?.code}`} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New coupon' : `Edit ${editing?.code}`} onSubmit={save}>
         <div className="form-grid">
           <Field label="Code" error={form.errors.code} required><Input {...form.bind('code')} onChange={(event) => form.set('code', event.target.value.toUpperCase())} placeholder="WELCOME10" /></Field>
-          <Field label="Type"><Select {...form.bind('type')} options={[{ value: 'percentage', label: 'Percentage' }, { value: 'fixed', label: 'Fixed amount' }]} /></Field>
-          <Field label={form.values.type === 'percentage' ? 'Percent off' : 'Amount off'} error={form.errors.value} required><Input type="number" min="0" step="0.01" {...form.bind('value')} /></Field>
-          {form.values.type === 'percentage' && <Field label="Maximum discount" error={form.errors.maxDiscount}><Input type="number" min="0" {...form.bind('maxDiscount')} placeholder="No cap" /></Field>}
+          <Field label="Type"><Select {...form.bind('type')} options={[{ value: COUPON_TYPE.PERCENTAGE, label: 'Percentage' }, { value: COUPON_TYPE.FIXED, label: 'Fixed amount' }]} /></Field>
+          <Field label={form.values.type === COUPON_TYPE.PERCENTAGE ? 'Percent off' : 'Amount off'} error={form.errors.value} required><Input type="number" min="0" step="0.01" {...form.bind('value')} /></Field>
+          {form.values.type === COUPON_TYPE.PERCENTAGE && <Field label="Maximum discount" error={form.errors.maxDiscount}><Input type="number" min="0" {...form.bind('maxDiscount')} placeholder="No cap" /></Field>}
           <Field label="Minimum order" error={form.errors.minimumOrderAmount}><Input type="number" min="0" {...form.bind('minimumOrderAmount')} /></Field>
           <Field label="Total uses" hint="Empty = unlimited" error={form.errors.usageLimit}><Input type="number" min="1" {...form.bind('usageLimit')} /></Field>
           <Field label="Uses per customer" error={form.errors.perCustomerLimit}><Input type="number" min="1" {...form.bind('perCustomerLimit')} /></Field>
@@ -186,7 +185,7 @@ export function CouponsPage() {
           <Field label="Description" className="span-2" hint="Shown to customers when applied."><Input {...form.bind('description')} /></Field>
           <div className="span-2"><Switch checked={form.values.active} onChange={(value) => form.set('active', value)} label="Active" /></div>
         </div>
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }
@@ -237,7 +236,7 @@ export function PromotionsPage() {
         onRetry={reload}
         empty={<EmptyState icon={Megaphone} title="No promotions" description="Highlight offers and coupons on your storefront." action={<Button variant="primary" onClick={() => open(null)}>Create promotion</Button>} />}
       />
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New promotion' : 'Edit promotion'} footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <FormDialog open={Boolean(editing)} onClose={() => setEditing(null)} title={editing === 'new' ? 'New promotion' : 'Edit promotion'} onSubmit={save}>
         <div className="form-grid">
           <Field label="Title" className="span-2" error={form.errors.title} required><Input {...form.bind('title')} /></Field>
           <Field label="Subtitle" className="span-2" error={form.errors.subtitle}><Input {...form.bind('subtitle')} /></Field>
@@ -247,7 +246,7 @@ export function PromotionsPage() {
           <Field label="Ends"><Input type="date" {...form.bind('endsAt')} /></Field>
           <div className="span-2"><Switch checked={form.values.active} onChange={(value) => form.set('active', value)} label="Active" /></div>
         </div>
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }
@@ -299,9 +298,9 @@ export function ReviewsPage() {
         onPage={(page) => update({ page })}
         empty={<EmptyState icon={MessageSquareText} title={params.type === 'review' ? 'No reviews yet' : 'No reports'} />}
       />
-      <Dialog open={Boolean(responding)} onClose={() => setResponding(null)} title="Respond" description={responding?.comment} footer={<><Button onClick={() => setResponding(null)}>Cancel</Button><Button variant="primary" onClick={async () => { await moderate(responding, { response }, 'Response saved'); setResponding(null); }}>Save response</Button></>}>
+      <FormDialog open={Boolean(responding)} onClose={() => setResponding(null)} title="Respond" description={responding?.comment} onSubmit={async () => { await moderate(responding, { response }, 'Response saved'); setResponding(null); }} submitLabel="Save response">
         <Field label="Your response" hint={responding?.type === 'review' ? 'Shown publicly under the review.' : 'Stored with the report.'}><Textarea rows={4} value={response} onChange={(event) => setResponse(event.target.value)} maxLength={1000} /></Field>
-      </Dialog>
+      </FormDialog>
     </div>
   );
 }

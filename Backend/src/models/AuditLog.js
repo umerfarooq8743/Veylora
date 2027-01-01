@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 const auditLogSchema = new mongoose.Schema(
   {
@@ -28,11 +29,13 @@ auditLogSchema.index({ resourceType: 1, resourceId: 1, createdAt: -1 });
 function blockMutation() {
   throw new Error('Audit log entries are immutable');
 }
-for (const hook of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
+/** @type {any[]} */
+const MUTATIONS = ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'deleteOne', 'deleteMany', 'findOneAndDelete'];
+for (const hook of MUTATIONS) {
   auditLogSchema.pre(hook, { document: true, query: true }, blockMutation);
 }
 auditLogSchema.pre('save', function onlyInsert() {
   if (!this.isNew) throw new Error('Audit log entries are immutable');
 });
 
-module.exports = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
+module.exports = defineModel('AuditLog', auditLogSchema);

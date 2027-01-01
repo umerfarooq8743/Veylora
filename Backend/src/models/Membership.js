@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 const { SYSTEM_ROLES } = require('../core/permissions/catalogue');
+const { MEMBER_STATUS, valuesOf } = require('../core/constants/enums');
 
 /**
  * Links a user to a business with exactly one role (system key or custom role) and an
@@ -12,7 +14,7 @@ const membershipSchema = new mongoose.Schema(
     role: { type: String, enum: [...Object.keys(SYSTEM_ROLES), 'custom'], required: true },
     customRoleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Role', default: null },
     branchIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }], default: [] },
-    status: { type: String, enum: ['invited', 'active', 'disabled'], default: 'active', index: true },
+    status: { type: String, enum: valuesOf(MEMBER_STATUS), default: 'active', index: true },
     inviteEmail: { type: String, lowercase: true, trim: true, maxlength: 254, default: null },
     inviteTokenHash: { type: String, select: false },
     inviteExpiresAt: { type: Date, default: null },
@@ -32,4 +34,4 @@ membershipSchema.index(
 );
 membershipSchema.index({ userId: 1, status: 1 });
 
-module.exports = mongoose.models.Membership || mongoose.model('Membership', membershipSchema);
+module.exports = defineModel('Membership', membershipSchema);

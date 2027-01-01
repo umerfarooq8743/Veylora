@@ -13,6 +13,7 @@ import { Badge, Card, EmptyState, ErrorState, Menu, PageLoader, StatCard } from 
 import { AreaChart, BarList, ColumnChart } from '../../components/charts/Charts';
 import { rangePreset, toDateInput, formatNumber, formatRelative } from '../../utils/format';
 import { orderStatusMeta, AUDIT_ACTION_LABELS } from '../../constants/status';
+import { OrderStatusBadge } from '../../components/feedback/StatusBadge';
 
 const WIDGETS = [
   { key: 'revenue', label: 'Revenue trend' },
@@ -72,7 +73,7 @@ export function DashboardPage() {
           <p className="welcome__text">Here's how {ws.business.name} is doing.</p>
           {tasks && (
             <div className="welcome__chips">
-              {ws.can('orders.read') && <Link className="welcome__chip" to={`${ws.base}/orders?status=pending`}><ClipboardList aria-hidden="true" />{tasks.pendingOrders} awaiting confirmation</Link>}
+              {ws.can('orders.read') && tasks.pendingOrders > 0 && <Link className="welcome__chip" to={`${ws.base}/orders?status=pending`}><ClipboardList aria-hidden="true" />{tasks.pendingOrders} awaiting confirmation</Link>}
               {ws.can('orders.read') && tasks.readyOrders > 0 && <Link className="welcome__chip" to={`${ws.base}/orders?status=ready`}><ShoppingBag aria-hidden="true" />{tasks.readyOrders} ready</Link>}
               {ws.hasModule('inventory') && ws.can('inventory.read') && data.inventoryAlerts.length > 0 && <Link className="welcome__chip" to={`${ws.base}/inventory?lowStock=true`}><AlertTriangle aria-hidden="true" />{data.inventoryAlerts.length} low on stock</Link>}
             </div>
@@ -121,7 +122,7 @@ export function DashboardPage() {
     <div className="stack stack--lg" style={{ opacity: loading ? 0.65 : 1, transition: 'opacity 160ms' }}>
       <div>{header}{filters}</div>
 
-      <div className="grid grid--4">
+      <div className="stat-strip">
         <StatCard label="Revenue" icon={Banknote} value={money(kpis.revenue)} change={kpis.changes.revenue} hint="vs previous period" trend={trend.map((point) => point.revenue)} tone="brand" />
         <StatCard label="Orders" icon={ClipboardList} value={formatNumber(kpis.orders)} change={kpis.changes.orders} hint={`${kpis.completed} completed · ${kpis.cancelled} cancelled`} trend={trend.map((point) => point.orders)} tone="accent" />
         <StatCard label="Customers" icon={Users} value={formatNumber(kpis.customers)} change={kpis.changes.customers} hint={`${kpis.newCustomers} new`} trend={trend.map((point) => point.newCustomers)} tone="teal" />
@@ -143,7 +144,7 @@ export function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid--3">
+      <div className="grid grid--widgets">
         {show('tasks') && (
           <Card title="Pending tasks">
             <ul className="list-plain stack stack--sm">
@@ -206,13 +207,12 @@ export function DashboardPage() {
             {data.recentOrders.length === 0 ? <div className="card__body subtle">No orders yet.</div> : (
               <ul className="list-plain">
                 {data.recentOrders.map((order) => {
-                  const status = orderStatusMeta(order.status, ws.workflow);
                   return (
                     <li key={order._id}>
                       <Link to={`${ws.base}/orders/${order._id}`} className="data-card" style={{ display: 'flex' }}>
                         <div className="data-card__body">
                           <div className="data-card__title"><span>{order.orderNumber} · {order.customer?.name}</span><strong className="tabular">{money(order.pricing.total)}</strong></div>
-                          <div className="data-card__row"><span>{formatRelative(order.createdAt)}</span><Badge tone={status.tone} dot>{status.label}</Badge></div>
+                          <div className="data-card__row"><span>{formatRelative(order.createdAt)}</span><OrderStatusBadge status={order.status} workflow={ws.workflow} /></div>
                         </div>
                       </Link>
                     </li>

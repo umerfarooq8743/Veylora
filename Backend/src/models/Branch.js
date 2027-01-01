@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { BRANCH_STATUS, valuesOf } = require('../core/constants/enums');
 
 const deliveryZoneSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
@@ -21,7 +23,7 @@ const branchSchema = new mongoose.Schema(
       postalCode: { type: String, trim: true, maxlength: 20, default: '' }
     },
     isDefault: { type: Boolean, default: false },
-    status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+    status: { type: String, enum: valuesOf(BRANCH_STATUS), default: 'active' },
     deliveryZones: { type: [deliveryZoneSchema], default: [] }
   },
   { timestamps: true }
@@ -29,4 +31,4 @@ const branchSchema = new mongoose.Schema(
 
 branchSchema.index({ businessId: 1, code: 1 }, { unique: true });
 
-module.exports = mongoose.models.Branch || mongoose.model('Branch', branchSchema);
+module.exports = defineModel('Branch', branchSchema);

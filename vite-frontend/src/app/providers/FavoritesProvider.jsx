@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from './AuthProvider';
 import { useToast } from './FeedbackProvider';
 import { cx } from '../../utils/format';
+import { loginPath } from '../../utils/navigation';
 
 const FavoritesContext = createContext(null);
 
@@ -59,6 +60,7 @@ export function FavoriteButton({ productId, className, size = 'sm' }) {
   const { isAuthenticated } = useAuth();
   const favorites = useFavorites();
   const navigate = useNavigate();
+  const location = useLocation();
   const saved = favorites?.isSaved(productId);
   return (
     <button
@@ -69,7 +71,7 @@ export function FavoriteButton({ productId, className, size = 'sm' }) {
       title={saved ? 'Remove from saved' : 'Save for later'}
       onClick={(event) => {
         event.stopPropagation();
-        if (!isAuthenticated) navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+        if (!isAuthenticated) navigate(loginPath(location));
         else favorites.toggle(productId);
       }}
     >

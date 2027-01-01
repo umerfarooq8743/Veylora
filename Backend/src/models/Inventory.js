@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
 
 /** Stock level of one product at one branch. available = onHand - reserved. */
 const inventoryLevelSchema = new mongoose.Schema(
@@ -42,8 +43,8 @@ const inventoryMovementSchema = new mongoose.Schema(
 inventoryMovementSchema.index({ businessId: 1, createdAt: -1 });
 inventoryMovementSchema.index({ businessId: 1, productId: 1, createdAt: -1 });
 
-const InventoryLevel = mongoose.models.InventoryLevel || mongoose.model('InventoryLevel', inventoryLevelSchema);
+const InventoryLevel = defineModel('InventoryLevel', inventoryLevelSchema);
 const InventoryMovement =
-  mongoose.models.InventoryMovement || mongoose.model('InventoryMovement', inventoryMovementSchema);
+  defineModel('InventoryMovement', inventoryMovementSchema);
 
 module.exports = { InventoryLevel, InventoryMovement };

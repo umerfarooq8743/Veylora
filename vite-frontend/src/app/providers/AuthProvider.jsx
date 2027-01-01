@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, http, refreshSession, setSessionExpiredHandler, tokenStore } from '../../api/client';
+import { PLATFORM_ROLE } from '../../constants/enums';
 
 const AuthContext = createContext(null);
 
@@ -43,13 +44,12 @@ export function AuthProvider({ children }) {
     return payload;
   }, [establish]);
 
+  /** Always signs out here. Resolves to false when the server session could not be ended. */
   const logout = useCallback(async () => {
-    try {
-      await http.post('/auth/logout');
-    } finally {
-      tokenStore.clear();
-      setState({ status: 'anonymous', user: null, memberships: [] });
-    }
+    const ended = await http.post('/auth/logout').then(() => true, () => false);
+    tokenStore.clear();
+    setState({ status: 'anonymous', user: null, memberships: [] });
+    return ended;
   }, []);
 
   const updateUser = useCallback((user) => setState((previous) => ({ ...previous, user: { ...previous.user, ...user } })), []);
@@ -58,7 +58,7 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       isAuthenticated: state.status === 'authenticated',
-      isPlatformAdmin: state.user?.platformRole === 'super_admin',
+      isPlatformAdmin: state.user?.platformRole === PLATFORM_ROLE.SUPER_ADMIN,
       login,
       register,
       logout,

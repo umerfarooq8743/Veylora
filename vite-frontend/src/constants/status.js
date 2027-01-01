@@ -1,49 +1,91 @@
-/** Display metadata for statuses. Order statuses come from the business workflow (API). */
-export const PAYMENT_STATUS = {
-  pending: { label: 'Pending', tone: 'warning' },
-  paid: { label: 'Paid', tone: 'success' },
-  failed: { label: 'Failed', tone: 'danger' },
-  refunded: { label: 'Refunded', tone: 'info' },
-  partially_refunded: { label: 'Partially refunded', tone: 'info' }
+import { BRANCH_STATUS, BUSINESS_STATUS, MEMBER_STATUS, ORDER_STATUS, PAYMENT_EVENT, PAYMENT_METHOD, PAYMENT_STATUS, PRODUCT_STATUS, USER_STATUS } from './enums';
+
+/**
+ * How each status is shown. Order statuses normally come from the business workflow (API);
+ * DEFAULT_ORDER_STATUS_META is the fallback.
+ * @typedef {import('../types/models').StatusMeta} StatusMeta
+ */
+
+/** @type {Record<string, StatusMeta>} */
+export const PAYMENT_STATUS_META = {
+  [PAYMENT_STATUS.PENDING]: { label: 'Pending', tone: 'warning' },
+  [PAYMENT_STATUS.PAID]: { label: 'Paid', tone: 'success' },
+  [PAYMENT_STATUS.FAILED]: { label: 'Failed', tone: 'danger' },
+  [PAYMENT_STATUS.REFUNDED]: { label: 'Refunded', tone: 'info' },
+  [PAYMENT_STATUS.PARTIALLY_REFUNDED]: { label: 'Partially refunded', tone: 'info' }
 };
 
-export const PAYMENT_METHOD = { cod: 'Cash on delivery', cash: 'Cash', card: 'Card' };
-
-export const PRODUCT_STATUS = {
-  draft: { label: 'Draft', tone: undefined },
-  published: { label: 'Published', tone: 'success' },
-  archived: { label: 'Archived', tone: 'warning' }
+/** @type {Record<string, string>} */
+export const PAYMENT_METHOD_LABEL = {
+  [PAYMENT_METHOD.COD]: 'Cash on delivery',
+  [PAYMENT_METHOD.CASH]: 'Cash',
+  [PAYMENT_METHOD.CARD]: 'Card'
 };
 
-export const BUSINESS_STATUS = {
-  active: { label: 'Active', tone: 'success' },
-  pending: { label: 'Pending approval', tone: 'warning' },
-  suspended: { label: 'Suspended', tone: 'danger' }
+/** Wording for what staff can record on a payment. @type {Record<string, string>} */
+export const PAYMENT_ACTION_LABEL = {
+  [PAYMENT_EVENT.PAID]: 'Mark as paid',
+  [PAYMENT_EVENT.FAILED]: 'Mark as failed',
+  [PAYMENT_EVENT.REFUND]: 'Record refund',
+  [PAYMENT_EVENT.NOTE]: 'Add note'
 };
 
-export const MEMBER_STATUS = {
-  active: { label: 'Active', tone: 'success' },
-  invited: { label: 'Invited', tone: 'info' },
-  disabled: { label: 'Disabled', tone: 'danger' }
+/** @type {Record<string, StatusMeta>} */
+export const PRODUCT_STATUS_META = {
+  [PRODUCT_STATUS.DRAFT]: { label: 'Draft' },
+  [PRODUCT_STATUS.PUBLISHED]: { label: 'Published', tone: 'success' },
+  [PRODUCT_STATUS.ARCHIVED]: { label: 'Archived', tone: 'warning' }
 };
 
-export const DEFAULT_ORDER_STATUS = {
-  pending: { label: 'Pending', tone: 'warning' },
-  confirmed: { label: 'Confirmed', tone: 'info' },
-  preparing: { label: 'Preparing', tone: 'info' },
-  processing: { label: 'Processing', tone: 'info' },
-  in_progress: { label: 'In progress', tone: 'accent' },
-  ready: { label: 'Ready', tone: 'accent' },
-  out_for_delivery: { label: 'Out for delivery', tone: 'accent' },
-  completed: { label: 'Completed', tone: 'success' },
-  cancelled: { label: 'Cancelled', tone: 'danger' }
+/** @type {Record<string, StatusMeta>} */
+export const BUSINESS_STATUS_META = {
+  [BUSINESS_STATUS.ACTIVE]: { label: 'Active', tone: 'success' },
+  [BUSINESS_STATUS.PENDING]: { label: 'Pending approval', tone: 'warning' },
+  [BUSINESS_STATUS.SUSPENDED]: { label: 'Suspended', tone: 'danger' }
 };
 
+/** @type {Record<string, StatusMeta>} */
+export const MEMBER_STATUS_META = {
+  [MEMBER_STATUS.ACTIVE]: { label: 'Active', tone: 'success' },
+  [MEMBER_STATUS.INVITED]: { label: 'Invited', tone: 'info' },
+  [MEMBER_STATUS.DISABLED]: { label: 'Disabled', tone: 'danger' }
+};
+
+/** @type {Record<string, StatusMeta>} */
+export const USER_STATUS_META = {
+  [USER_STATUS.ACTIVE]: { label: 'Active', tone: 'success' },
+  [USER_STATUS.DISABLED]: { label: 'Disabled', tone: 'danger' }
+};
+
+/** @type {Record<string, StatusMeta>} */
+export const BRANCH_STATUS_META = {
+  [BRANCH_STATUS.ACTIVE]: { label: 'Active', tone: 'success' },
+  [BRANCH_STATUS.INACTIVE]: { label: 'Inactive' }
+};
+
+/** @type {Record<string, StatusMeta>} */
+export const DEFAULT_ORDER_STATUS_META = {
+  [ORDER_STATUS.PENDING]: { label: 'Pending', tone: 'warning' },
+  [ORDER_STATUS.CONFIRMED]: { label: 'Confirmed', tone: 'info' },
+  [ORDER_STATUS.PREPARING]: { label: 'Preparing', tone: 'info' },
+  [ORDER_STATUS.PROCESSING]: { label: 'Processing', tone: 'info' },
+  [ORDER_STATUS.IN_PROGRESS]: { label: 'In progress', tone: 'accent' },
+  [ORDER_STATUS.READY]: { label: 'Ready', tone: 'accent' },
+  [ORDER_STATUS.OUT_FOR_DELIVERY]: { label: 'Out for delivery', tone: 'accent' },
+  [ORDER_STATUS.COMPLETED]: { label: 'Completed', tone: 'success' },
+  [ORDER_STATUS.CANCELLED]: { label: 'Cancelled', tone: 'danger' }
+};
+
+/**
+ * @param {string} status
+ * @param {import('../types/models').Workflow} [workflow]
+ * @returns {StatusMeta}
+ */
 export function orderStatusMeta(status, workflow) {
-  const fromWorkflow = workflow?.statuses?.find((item) => item.key === status);
-  return fromWorkflow || DEFAULT_ORDER_STATUS[status] || { label: status, tone: undefined };
+  return workflow?.statuses?.find((item) => item.key === status) || DEFAULT_ORDER_STATUS_META[status] || { label: status, tone: undefined };
 }
 
+/** @type {Record<string, string>} */
 export const AUDIT_ACTION_LABELS = {
   'business.created': 'Created the business',
   'business.updated': 'Updated the business profile',

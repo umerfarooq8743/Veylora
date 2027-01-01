@@ -4,6 +4,7 @@ const { validate, z, objectId, pagination, trimmed } = require('../../core/valid
 const { requirePermission, requireModule } = require('../../core/middleware/tenant');
 const audit = require('../audit/audit.service');
 const service = require('./customer.service');
+const { CUSTOMER_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const router = express.Router({ mergeParams: true });
 router.use(requireModule('customers'));
@@ -36,7 +37,7 @@ router.patch(
   validate({
     params: z.object({ customerId: objectId }),
     body: z.object({
-      status: z.enum(['active', 'blocked']).optional(),
+      status: z.enum(valuesOf(CUSTOMER_STATUS)).optional(),
       tags: z.array(z.string().trim().toLowerCase().min(1).max(40)).max(20).optional(),
       note: trimmed(1000).optional()
     })

@@ -33,7 +33,7 @@ export function formatPercent(value, locale = 'en-PK') {
   return formatter(`pct:${locale}`, () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: 'exceptZero' })).format(value) + '%';
 }
 
-export function formatDate(value, locale = 'en-PK', options = { dateStyle: 'medium' }, timeZone) {
+export function formatDate(value, locale = 'en-PK', options = /** @type {Intl.DateTimeFormatOptions} */ ({ dateStyle: 'medium' }), timeZone) {
   if (!value) return '—';
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
@@ -48,6 +48,7 @@ export function formatRelative(value, locale = 'en') {
   if (!value) return '—';
   const diff = (new Date(value).getTime() - Date.now()) / 1000;
   const rtf = formatter(`rel:${locale}`, () => new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }));
+  /** @type {Array<[Intl.RelativeTimeFormatUnit, number]>} */
   const units = [
     ['year', 31536000],
     ['month', 2592000],
@@ -128,10 +129,10 @@ export function toDateInput(date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Deterministic, pleasant gradient for a name (avatars, covers, placeholders). */
+/** Deterministic, muted gradient for a name (avatars, covers). White text stays readable on every hue. */
 export function colorFor(name = '') {
   let hash = 0;
   for (const char of String(name)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const hue = hash % 360;
-  return `linear-gradient(135deg, hsl(${hue} 72% 56%), hsl(${(hue + 38) % 360} 78% 62%))`;
+  return `linear-gradient(135deg, hsl(${hue} 42% 33%), hsl(${(hue + 28) % 360} 46% 23%))`;
 }

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Data fetching hook with request cancellation and stale-response protection.
- * `loader(signal)` must return a promise. Re-runs when `deps` change.
+ * `loader(signal)` must return a promise. Re-runs when `deps` change; with
+ * `keepPrevious: false` the old data is dropped then (use it when deps identify a record).
  */
 export function useQuery(loader, deps = [], { enabled = true, keepPrevious = true } = {}) {
   const [state, setState] = useState({ data: undefined, error: null, loading: enabled });
@@ -10,9 +11,9 @@ export function useQuery(loader, deps = [], { enabled = true, keepPrevious = tru
   loaderRef.current = loader;
   const requestId = useRef(0);
 
-  const run = useCallback(async (signal) => {
+  const run = useCallback(async (signal, keep) => {
     const id = ++requestId.current;
-    setState((previous) => ({ data: keepPrevious ? previous.data : undefined, error: null, loading: true }));
+    setState((previous) => ({ data: keep ? previous.data : undefined, error: null, loading: true }));
     try {
       const data = await loaderRef.current(signal);
       if (id === requestId.current && !signal?.aborted) setState({ data, error: null, loading: false });
@@ -20,7 +21,7 @@ export function useQuery(loader, deps = [], { enabled = true, keepPrevious = tru
       if (signal?.aborted || error?.name === 'CanceledError') return;
       if (id === requestId.current) setState((previous) => ({ data: previous.data, error, loading: false }));
     }
-  }, [keepPrevious]);
+  }, []);
 
   useEffect(() => {
     if (!enabled) {
@@ -28,12 +29,13 @@ export function useQuery(loader, deps = [], { enabled = true, keepPrevious = tru
       return undefined;
     }
     const controller = new AbortController();
-    run(controller.signal);
+    run(controller.signal, keepPrevious);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, run, ...deps]);
 
-  const reload = useCallback(() => run(new AbortController().signal), [run]);
+  // Reloading refreshes what is on screen, so the current data always stays visible.
+  const reload = useCallback(() => run(new AbortController().signal, true), [run]);
   const setData = useCallback((updater) => setState((previous) => ({ ...previous, data: typeof updater === 'function' ? updater(previous.data) : updater })), []);
   return { ...state, reload, setData };
 }
@@ -59,6 +61,23 @@ export function useAction(action) {
   return { run, pending, error, setError };
 }
 
+/** Returns [ref, width]: the element's current width in pixels, or `fallback` until it is measured. */
+export function useElementWidth(fallback = 0) {
+  const ref = useRef(/** @type {any} */ (null));
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return /** @type {const} */ ([ref, width]);
+}
+
 export function useDebounced(value, delay = 300) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -68,6 +87,44 @@ export function useDebounced(value, delay = 300) {
   return debounced;
 }
 
+/**
+ * Text box state for a search that is applied after a pause in typing. `applied` is the
+ * value currently in effect (usually from the URL); when it changes for another reason
+ * (back button, "Clear filters") the box follows.
+ */
+export function useSearchField(applied, apply, delay = 300) {
+  const [text, setText] = useState(applied);
+  const debounced = useDebounced(text, delay);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  const lastApplied = useRef(applied);
+  useEffect(() => {
+    if (debounced === lastApplied.current) return;
+    lastApplied.current = debounced;
+    applyRef.current(debounced);
+  }, [debounced]);
+  useEffect(() => {
+    if (applied === lastApplied.current) return;
+    lastApplied.current = applied;
+    setText(applied);
+  }, [applied]);
+  return [text, setText];
+}
+
+const APP_NAME = 'Veylora';
+
+/** Sets the browser tab title while the page is shown. */
+export function usePageTitle(title) {
+  useEffect(() => {
+    if (!title) return undefined;
+    document.title = `${title} · ${APP_NAME}`;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [title]);
+}
+
+/** State kept in localStorage and shared with other open tabs. */
 export function useLocalStorage(key, initialValue) {
   const [value, setValue] = useState(() => {
     try {
@@ -77,6 +134,18 @@ export function useLocalStorage(key, initialValue) {
       return initialValue;
     }
   });
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== key || event.newValue === null) return;
+      try {
+        setValue(JSON.parse(event.newValue));
+      } catch {
+        // Written by something else; keep the current value.
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [key]);
   useEffect(() => {
     try {
       window.localStorage.setItem(key, JSON.stringify(value));

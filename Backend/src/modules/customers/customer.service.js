@@ -45,6 +45,7 @@ async function isBlocked(businessId, customerId) {
   return Boolean(await CustomerProfile.exists({ businessId, customerId, status: 'blocked' }));
 }
 
+/** @returns {import('../../types').MongoFilter} */
 function segmentFilter(segment, business) {
   const threshold = resolveSettings(business).customers.repeatCustomerThreshold;
   switch (segment) {
@@ -71,6 +72,7 @@ function withDerived(profile, business) {
 }
 
 async function list(tenant, { page, limit, q, sort, segment, tag }) {
+  /** @type {import('../../types').MongoFilter} */
   const filter = { businessId: tenant.businessId, ...searchFilter(q, ['name', 'email', 'phone']), ...segmentFilter(segment, tenant.business) };
   if (tag) filter.tags = tag.toLowerCase();
   const result = await paginate(CustomerProfile, filter, {

@@ -1,7 +1,7 @@
 const path = require('path');
 const { z } = require('zod');
 
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+require('./loadEnv').loadEnv();
 
 const DEV_JWT_SECRET = 'veylora-local-development-only-secret-change-me';
 

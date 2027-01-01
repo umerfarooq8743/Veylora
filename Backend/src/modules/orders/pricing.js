@@ -1,4 +1,5 @@
 const { toMinor, fromMinor } = require('../../core/utils/money');
+const { COUPON_TYPE } = require('../../core/constants/enums');
 
 /*
  * Pure pricing functions. No database access, so they are exhaustively unit-tested
@@ -69,7 +70,7 @@ function evaluateCoupon(coupon, { lines, subtotalMinor, customerId, now = new Da
   if (eligibleMinor <= 0) return fail('no_eligible_items');
 
   let discountMinor;
-  if (coupon.type === 'percentage') {
+  if (coupon.type === COUPON_TYPE.PERCENTAGE) {
     discountMinor = Math.floor((eligibleMinor * Math.min(coupon.value, 100)) / 100);
     if (coupon.maxDiscount) discountMinor = Math.min(discountMinor, toMinor(coupon.maxDiscount));
   } else {

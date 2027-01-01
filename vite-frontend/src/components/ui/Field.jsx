@@ -1,6 +1,7 @@
 import { cloneElement, forwardRef, isValidElement, useId, useState } from 'react';
-import { X } from 'lucide-react';
+import { Star, X } from 'lucide-react';
 import { cx } from '../../utils/format';
+import { moveFocus } from '../../utils/keyboard';
 
 /**
  * Field wrapper: label, description, error and accessible wiring for its single child control.
@@ -58,6 +59,9 @@ export const Select = forwardRef(function Select({ className, options, placehold
   );
 });
 
+/** <option>s for a *_META map from constants/status. */
+export const metaOptions = (meta) => Object.entries(meta).map(([value, { label }]) => <option key={value} value={value}>{label}</option>);
+
 export const Textarea = forwardRef(function Textarea({ className, ...props }, ref) {
   return <textarea ref={ref} className={cx('textarea', className)} {...props} />;
 });
@@ -91,6 +95,40 @@ export function Checkbox({ checked, onChange, label, indeterminate, ...props }) 
       />
       {label && <span>{label}</span>}
     </label>
+  );
+}
+
+/** Radio option shown as a selectable card (address, payment method, account type…). */
+export function ChoiceCard({ name, checked, onChange, title, description, icon: Icon, children }) {
+  return (
+    <label className="choice-card">
+      <input type="radio" name={name} checked={checked} onChange={onChange} />
+      {Icon && <span className="choice-card__icon"><Icon aria-hidden="true" /></span>}
+      <span className="choice-card__text">
+        <strong>{title}</strong>
+        {description && <small>{description}</small>}
+        {children}
+      </span>
+    </label>
+  );
+}
+
+const RATINGS = [1, 2, 3, 4, 5];
+
+/** Star rating as a radio group: one tab stop, arrow keys change the value. */
+export function RatingInput({ value, onChange, label = 'Rating' }) {
+  const onKeyDown = (event) => {
+    const star = moveFocus(event, [...event.currentTarget.querySelectorAll('[role="radio"]')], 'horizontal');
+    if (star) onChange(Number(star.dataset.value));
+  };
+  return (
+    <div className="rating-input" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
+      {RATINGS.map((rating) => (
+        <button key={rating} type="button" role="radio" data-value={rating} data-filled={rating <= value || undefined} aria-checked={rating === value} aria-label={`${rating} star${rating > 1 ? 's' : ''}`} tabIndex={rating === value ? 0 : -1} onClick={() => onChange(rating)}>
+          <Star aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -169,4 +207,20 @@ export function useForm(initial) {
     return false;
   };
   return { values, setValues, set, bind, errors, setErrors, applyServerErrors };
+}
+
+/** File picker for use inside a `<label>`. Choosing the same file again works, e.g. after an error. */
+export function FileInput({ onFile, ...props }) {
+  return (
+    <input
+      type="file"
+      className="file-input"
+      onChange={(event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) onFile(file);
+      }}
+      {...props}
+    />
+  );
 }

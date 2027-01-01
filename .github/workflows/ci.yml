@@ -20,6 +20,7 @@ jobs:
           cache-dependency-path: Backend/package-lock.json
       - run: npm ci
       - run: npm run check
+      - run: npm run typecheck
       # mongodb-memory-server downloads a MongoDB binary for the in-memory replica set.
       - run: npm test
       - run: npm audit --audit-level=high --omit=dev
@@ -38,6 +39,7 @@ jobs:
           cache-dependency-path: vite-frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high --omit=dev

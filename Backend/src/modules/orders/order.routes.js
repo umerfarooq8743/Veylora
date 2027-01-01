@@ -6,6 +6,7 @@ const { toCsv } = require('../../core/utils/csv');
 const { Order } = require('../../models');
 const audit = require('../audit/audit.service');
 const service = require('./order.service');
+const { FULFILLMENT_TYPE, PAYMENT_STATUS, valuesOf } = require('../../core/constants/enums');
 
 const router = express.Router({ mergeParams: true });
 const idParams = z.object({ orderId: objectId });
@@ -17,8 +18,8 @@ const listQuery = pagination.extend({
   branchId: objectId.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
-  paymentStatus: z.enum(['pending', 'paid', 'failed', 'refunded', 'partially_refunded']).optional(),
-  fulfillmentType: z.enum(['delivery', 'pickup']).optional(),
+  paymentStatus: z.enum(valuesOf(PAYMENT_STATUS)).optional(),
+  fulfillmentType: z.enum(valuesOf(FULFILLMENT_TYPE)).optional(),
   assignedTo: z.union([objectId, z.literal('me')]).optional(),
   customerId: objectId.optional()
 });

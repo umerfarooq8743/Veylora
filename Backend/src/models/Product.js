@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { defineModel } = require('./defineModel');
+const { PRODUCT_STATUS, valuesOf } = require('../core/constants/enums');
 
 const variantSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
@@ -33,7 +35,7 @@ const productSchema = new mongoose.Schema(
     price: { type: Number, required: true, min: 0 },
     compareAtPrice: { type: Number, min: 0, default: null },
     sku: { type: String, trim: true, maxlength: 60, default: '' },
-    status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
+    status: { type: String, enum: valuesOf(PRODUCT_STATUS), default: 'draft' },
     available: { type: Boolean, default: true },
     featured: { type: Boolean, default: false },
     tags: { type: [{ type: String, trim: true, lowercase: true, maxlength: 40 }], default: [] },
@@ -68,4 +70,4 @@ productSchema.index({ businessId: 1, categoryId: 1 });
 productSchema.index({ legacyDishId: 1 }, { sparse: true });
 productSchema.index({ name: 'text', description: 'text', tags: 'text' });
 
-module.exports = mongoose.models.Product || mongoose.model('Product', productSchema);
+module.exports = defineModel('Product', productSchema);

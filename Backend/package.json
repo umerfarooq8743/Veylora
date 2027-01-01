@@ -10,6 +10,8 @@
     "migrate:homechef:apply": "node scripts/migrate-homechef.js --apply",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:mutation": "stryker run",
+    "typecheck": "tsc -p tsconfig.json",
     "check": "node -e \"require('./src/app');console.log('app modules load')\""
   },
   "license": "ISC",
@@ -23,16 +25,18 @@
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.15.0",
+    "mongoose": "^9.14.2",
     "multer": "^2.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
-    "mongodb-memory-server": "^11.3.0",
+    "@types/node": "^22.20.8",
+    "mongodb-memory-server": "^12.1.0",
     "nodemon": "^3.1.10",
     "supertest": "^7.3.2",
+    "typescript": "^5.9.3",
     "vitest": "^5.1.1"
   },
   "private": true,

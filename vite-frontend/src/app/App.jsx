@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { AuthProvider } from './providers/AuthProvider';
 import { ThemeProvider } from './providers/ThemeProvider';
 import { FeedbackProvider } from './providers/FeedbackProvider';
@@ -9,6 +9,7 @@ import { FavoritesProvider } from './providers/FavoritesProvider';
 import { RequireAuth, RequireGuest, RequirePlatformAdmin, RequirePermission } from './guards';
 import { StoreLayout } from '../layouts/StoreLayout';
 import { WorkspaceLayout, PlatformLayout } from '../layouts/WorkspaceLayout';
+import { ErrorBoundary } from '../components/feedback/ErrorBoundary';
 import { PageLoader, EmptyState } from '../components/ui/Display';
 import { Button } from '../components/ui/Button';
 import { Compass } from 'lucide-react';
@@ -18,6 +19,7 @@ const imports = {
   auth: () => import('../modules/auth/AuthPages'),
   store: () => import('../modules/storefront/StorefrontPages'),
   checkout: () => import('../modules/storefront/CheckoutPages'),
+  myOrders: () => import('../modules/storefront/MyOrderPages'),
   account: () => import('../modules/account/AccountPage'),
   onboarding: () => import('../modules/onboarding/OnboardingPages'),
   dashboard: () => import('../modules/dashboard/DashboardPage'),
@@ -39,7 +41,23 @@ function L(loader, name) {
   const id = `${Object.keys(imports).find((key) => imports[key] === loader)}:${name}`;
   if (!lazyCache.has(id)) lazyCache.set(id, lazy(() => loader().then((module) => ({ default: module[name] }))));
   const Component = lazyCache.get(id);
-  return <Component />;
+  return <PageBoundary><Component /></PageBoundary>;
+}
+
+/** Contains a crash to the page so the header and navigation keep working. */
+function PageBoundary({ children }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
+}
+
+/** New pages start at the top; back and forward keep the browser's scroll position. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  useEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, type]);
+  return null;
 }
 
 const page = (loader, name, guard) => {
@@ -71,8 +89,8 @@ export function AppRoutes() {
           <Route path="/store/:slug" element={L(i.store, 'BusinessStorePage')} />
           <Route path="/cart" element={L(i.checkout, 'CartPage')} />
           <Route path="/checkout" element={<RequireAuth>{L(i.checkout, 'CheckoutPage')}</RequireAuth>} />
-          <Route path="/orders" element={<RequireAuth>{L(i.checkout, 'MyOrdersPage')}</RequireAuth>} />
-          <Route path="/orders/:orderId" element={<RequireAuth>{L(i.checkout, 'MyOrderDetailPage')}</RequireAuth>} />
+          <Route path="/orders" element={<RequireAuth>{L(i.myOrders, 'MyOrdersPage')}</RequireAuth>} />
+          <Route path="/orders/:orderId" element={<RequireAuth>{L(i.myOrders, 'MyOrderDetailPage')}</RequireAuth>} />
           <Route path="/account" element={<RequireAuth>{L(i.account, 'AccountPage')}</RequireAuth>} />
           <Route path="/saved" element={<RequireAuth>{L(i.store, 'SavedPage')}</RequireAuth>} />
           <Route path="/start" element={<RequireAuth>{L(i.onboarding, 'CreateBusinessPage')}</RequireAuth>} />
@@ -137,7 +155,10 @@ export default function App() {
             <RealtimeProvider>
               <FavoritesProvider>
                 <CartProvider>
-                  <AppRoutes />
+                  <ScrollToTop />
+                  <ErrorBoundary>
+                    <AppRoutes />
+                  </ErrorBoundary>
                 </CartProvider>
               </FavoritesProvider>
             </RealtimeProvider>
