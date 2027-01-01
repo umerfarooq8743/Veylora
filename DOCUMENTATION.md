@@ -42,7 +42,7 @@ Veylora is a multi-business commerce and management platform rebuilt from the Ho
 |---|---|
 | Stack | React 19 + Vite 8 (web) · Node.js ≥ 20.19, Express 5, Mongoose 9 / MongoDB 7 (API) |
 | Size | 88 backend and 59 frontend source files (tests not counted) |
-| Quality | 196 backend tests, 158 frontend tests, 14-step real-browser E2E, 95.7% mutation score on money, pricing and payment rules, 0 type errors, 0 production dependency vulnerabilities |
+| Quality | 196 backend tests, 166 frontend tests, 14-step real-browser E2E, 95.7% mutation score on money, pricing and payment rules, 0 type errors, 0 production dependency vulnerabilities |
 
 ## 2. What is in the project
 
@@ -402,6 +402,7 @@ Light, dark and system modes (`ThemeProvider`); the saved theme is applied befor
 | Forms | `Field` wires label, hint, error and `aria-describedby`; `useForm` maps server 422 errors to fields |
 | Dialog / Drawer | Focus trap, Escape, scroll lock, focus restore; dialogs become bottom sheets on phones |
 | FormDialog | Dialog that owns its form: Enter submits, a second submit is ignored while the first runs, fields stay open on error |
+| FileInput | Styled file picker that works with the keyboard; the same file can be chosen twice in a row |
 | ChoiceCard | Native radio presented as a card (business type, address, payment method) |
 | DataTable | Server-driven; column visibility saved per table; selection and bulk bar; cards under 760 px |
 | Charts | Drawn at their real width, so axis text stays readable on phones; Chart/Table toggle, crosshair tooltip, arrow-key inspection, integer ticks for counts |
@@ -605,7 +606,7 @@ for (const name of ['users', 'dishes', 'orders', 'feedbacks']) {
 |---|---|---|
 | Backend unit (113) | `Backend/tests/unit` | Pricing, coupons, tax, schedules, business hours (overnight, timezone, next opening), CSV, money, env, settings, permissions, workflows, tokens, injection guard, validation, payment and refund rules, mutation-hardening edge cases |
 | Backend integration (83) | `Backend/tests/integration` | Auth lifecycle and attacks, tenant isolation and IDOR, privilege escalation, ownership, branch scope, settings enforcement, audit immutability, storefront, checkout integrity, coupon and inventory concurrency, workflow, delivery staff, refunds, analytics, reports, reviews, import, uploads, migration, opening-hours enforcement, favorites, live stream (auth required, notification push, staff notified when an order is placed), sign-in surviving a cancelled refresh and several tabs, partial updates keeping other fields, simultaneous refunds |
-| Frontend (158) | `vite-frontend/src/test` | Formatting, `ApiError`, cart, DataTable, accessible fields, `useForm`, permission-aware navigation, statuses, live-board helpers (next status, elapsed time), Open/Closed badge, `FormDialog`, menus and tabs by keyboard, cart and reorder rules, business colours and contrast, charts, stock adjustment, and the contract between web and API enums |
+| Frontend (166) | `vite-frontend/src/test` | Formatting, `ApiError`, cart, DataTable, accessible fields, `useForm`, permission-aware navigation, statuses, live-board helpers (next status, elapsed time), Open/Closed badge, `FormDialog`, menus and tabs by keyboard, cart and reorder rules, business colours and contrast, charts, stock adjustment, cancelling an order, file pickers by keyboard, and the contract between web and API enums |
 | E2E (14 steps) | `vite-frontend/e2e/smoke.mjs` | Register → onboard → product → mobile checkout → workflow → dashboard revenue → audit → access denied → 9-width overflow check → dark mode, with zero console errors |
 | Mutation | `Backend/stryker.config.json` | 95.7% on `pricing.js`, `payment.rules.js`, `csv.js`, `money.js` |
 

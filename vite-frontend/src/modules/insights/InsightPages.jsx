@@ -13,6 +13,9 @@ import { DataTable } from '../../components/tables/DataTable';
 import { AUDIT_ACTION_LABELS } from '../../constants/status';
 import { rangePreset, toDateInput, formatRelative } from '../../utils/format';
 
+/** Count columns that make sense added up (money columns always do). */
+const SUMMED_COUNTS = ['orders', 'cancelled', 'quantity', 'redemptions'];
+
 export function ReportsPage() {
   const ws = useWorkspace();
   const toast = useToast();
@@ -34,7 +37,12 @@ export function ReportsPage() {
     if (value === null || value === undefined || value === '') return '—';
     if (column.money) return ws.money(value);
     if (/At$|^date$/.test(column.key) && typeof value === 'string' && value.includes('T')) return ws.dateTime(value);
+    if (column.key === 'date') return <span className="nowrap">{value}</span>;
     return typeof value === 'number' ? value.toLocaleString() : String(value);
+  };
+  const total = (column) => {
+    if (!column.money && !SUMMED_COUNTS.includes(column.key)) return '';
+    return format(column, result.data.rows.reduce((sum, row) => sum + (row[column.key] || 0), 0));
   };
 
   return (
@@ -65,7 +73,7 @@ export function ReportsPage() {
                 </tbody>
                 {result.data.columns.some((column) => column.money) && (
                   <tfoot>
-                    <tr>{result.data.columns.map((column, i) => <td key={column.key} className="col-num" style={{ fontWeight: 650, borderTop: '1px solid var(--border)' }}>{i === 0 ? 'Total' : column.money || ['orders', 'cancelled', 'quantity', 'redemptions'].includes(column.key) ? (column.money ? ws.money(result.data.rows.reduce((sum, row) => sum + (row[column.key] || 0), 0)) : result.data.rows.reduce((sum, row) => sum + (row[column.key] || 0), 0).toLocaleString()) : ''}</td>)}</tr>
+                    <tr>{result.data.columns.map((column, i) => <td key={column.key} className={i === 0 ? undefined : 'col-num'}>{i === 0 ? 'Total' : total(column)}</td>)}</tr>
                   </tfoot>
                 )}
               </table>

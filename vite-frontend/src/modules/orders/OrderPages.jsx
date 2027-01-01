@@ -323,7 +323,7 @@ export function InvoicePage() {
             <p style={{ color: '#555', fontSize: 13 }}>{[business.contact?.phone, business.contact?.email].filter(Boolean).join(' · ')}</p>
             {business.taxRegistration && <p style={{ color: '#555', fontSize: 13 }}>{business.taxLabel} reg. {business.taxRegistration}</p>}
           </div>
-          <div style={{ textAlign: 'right' }}>
+          <div className="invoice__meta">
             <h2 style={{ fontSize: 20, letterSpacing: '0.04em' }}>INVOICE</h2>
             <p style={{ fontSize: 13 }}><strong>{data.invoiceNumber}</strong></p>
             <p style={{ fontSize: 13, color: '#555' }}>Order {order.orderNumber}</p>
@@ -333,7 +333,7 @@ export function InvoicePage() {
         <div style={{ margin: '28px 0', fontSize: 13 }}>
           <strong>Bill to</strong>
           <p>{order.customer.name}</p>
-          <p style={{ color: '#555' }}>{order.customer.phone} {order.customer.email}</p>
+          <p style={{ color: '#555' }}>{[order.customer.phone, order.customer.email].filter(Boolean).join(' · ')}</p>
           {order.fulfillment.type === FULFILLMENT_TYPE.DELIVERY && <p style={{ color: '#555' }}>{[order.fulfillment.address?.line1, order.fulfillment.address?.city].filter(Boolean).join(', ')}</p>}
         </div>
         <table>
@@ -344,7 +344,7 @@ export function InvoicePage() {
             ))}
           </tbody>
         </table>
-        <table style={{ width: 320, marginLeft: 'auto', marginTop: 16 }}>
+        <table className="invoice__totals">
           <tbody>
             <tr><td>Subtotal</td><td className="num">{ws.money(order.pricing.subtotal)}</td></tr>
             {order.pricing.discountTotal > 0 && <tr><td>Discount</td><td className="num">−{ws.money(order.pricing.discountTotal)}</td></tr>}

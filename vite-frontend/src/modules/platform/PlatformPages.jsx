@@ -12,7 +12,7 @@ import { FormDialog } from '../../components/ui/Dialog';
 import { DataTable } from '../../components/tables/DataTable';
 import { ColumnChart } from '../../components/charts/Charts';
 import { BUSINESS_STATUS_META, USER_STATUS_META } from '../../constants/status';
-import { formatDate, formatMoney, formatNumber, formatRelative } from '../../utils/format';
+import { formatDate, formatMoney, formatNumber, formatRelative, sentenceCase } from '../../utils/format';
 import { AuditTable } from '../insights/InsightPages';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { BUSINESS_STATUS, PLATFORM_ROLE, USER_STATUS } from '../../constants/enums';
@@ -46,7 +46,7 @@ export function PlatformDashboard() {
                 <li key={row._id} className="data-card" style={{ display: 'flex' }}>
                   <div className="data-card__body">
                     <div className="data-card__title"><span>{row.business?.name}</span><strong className="tabular">{formatMoney(row.revenue, row.currency)}</strong></div>
-                    <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{row.orders} orders · {row.business?.type?.replace(/_/g, ' ')}</span>
+                    <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{row.orders} orders · {sentenceCase(row.business?.type)}</span>
                   </div>
                 </li>
               ))}
@@ -107,7 +107,7 @@ export function PlatformBusinesses() {
         id="platform-businesses"
         columns={[
           { key: 'name', header: 'Business', sortable: true, mobile: 'title', render: (business) => <span><strong>{business.name}</strong><span className="subtle" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>/{business.slug}</span></span> },
-          { key: 'type', header: 'Type', render: (business) => business.type.replace(/_/g, ' ') },
+          { key: 'type', header: 'Type', render: (business) => sentenceCase(business.type) },
           { key: 'owner', header: 'Owner', render: (business) => business.ownerId?.email || '—' },
           { key: 'status', header: 'Status', sortable: true, render: (business) => <StatusBadge value={business.status} meta={BUSINESS_STATUS_META} /> },
           { key: 'createdAt', header: 'Created', sortable: true, render: (business) => formatRelative(business.createdAt) },

@@ -195,7 +195,7 @@ export function DataTable({
                     >
                       {selectable && <Checkbox checked={selectedSet.has(key)} onChange={() => toggleRow(key)} aria-label="Select row" />}
                       <div className="data-card__body">
-                        <div className="data-card__title">
+                        <div className={cx('data-card__title', actionColumn && 'data-card__title--actions')}>
                           <span className="truncate">{titleColumn.render ? titleColumn.render(row) : row[titleColumn.key]}</span>
                           {actionColumn?.render(row)}
                         </div>

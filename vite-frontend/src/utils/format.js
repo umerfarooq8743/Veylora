@@ -74,8 +74,9 @@ export function initials(name = '') {
   );
 }
 
-export function titleCase(value = '') {
-  return String(value).replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+/** Readable text for a stored key: `home_chef` -> `Home chef`. */
+export function sentenceCase(value = '') {
+  return String(value).replace(/_/g, ' ').replace(/^\w/, (char) => char.toUpperCase());
 }
 
 const RTL_LANGS = new Set(['ar', 'ur', 'fa', 'he', 'ps', 'sd']);

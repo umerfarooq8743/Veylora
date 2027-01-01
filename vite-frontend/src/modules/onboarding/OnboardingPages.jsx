@@ -11,6 +11,7 @@ import { Alert, Avatar, Badge, Card, EmptyState, PageHeader } from '../../compon
 import { BUSINESS_STATUS_META } from '../../constants/status';
 import { StatusBadge } from '../../components/feedback/StatusBadge';
 import { BUSINESS_STATUS } from '../../constants/enums';
+import { sentenceCase } from '../../utils/format';
 
 const TYPE_ICONS = { home_chef: ChefHat, restaurant: UtensilsCrossed, cloud_kitchen: UtensilsCrossed, grocery: ShoppingBasket, retail: Store, marketplace: Package, services: Wrench, other: Building2 };
 const CURRENCIES = ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'INR'];
@@ -90,7 +91,7 @@ export function WorkspacePicker() {
               <Avatar name={membership.business.name} src={membership.business.logoUrl} size="lg" square />
               <span style={{ textAlign: 'left', minWidth: 0 }}>
                 <strong className="truncate" style={{ display: 'block' }}>{membership.business.name}</strong>
-                <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{membership.role.replace(/_/g, ' ')}</span>{' '}
+                <span className="subtle" style={{ fontSize: 'var(--text-sm)' }}>{sentenceCase(membership.role)}</span>{' '}
                 {membership.business.status !== BUSINESS_STATUS.ACTIVE && <StatusBadge value={membership.business.status} meta={BUSINESS_STATUS_META} />}
               </span>
             </Button>
